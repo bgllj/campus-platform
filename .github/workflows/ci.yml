@@ -45,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           docker compose config --quiet
-          docker compose up -d --wait db
+          docker compose up -d --wait db mail
           node scripts/check-db.mjs
           cargo run --locked --manifest-path backend/Cargo.toml -- migrate
           node scripts/test-db.mjs
@@ -55,6 +55,6 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e
-      - name: Stop CI database
+      - name: Stop CI services
         if: always() && runner.os == 'Linux'
-        run: docker compose stop db
+        run: docker compose stop db mail

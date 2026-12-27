@@ -1,0 +1,204 @@
+mod avatar;
+mod codes;
+mod credentials;
+mod mail;
+mod sessions;
+mod throttle;
+
+use crate::{config::Config, error::ApiError};
+use axum::{
+    Router,
+    extract::{ConnectInfo, Request, State},
+    http::{Method, header},
+    middleware::{self, Next},
+    response::Response,
+    routing::{get, post},
+};
+use ring::hmac;
+use sqlx::PgPool;
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
+use tokio::sync::Semaphore;
+use utoipa::OpenApi;
+
+type Result<T> = std::result::Result<T, ApiError>;
+
+pub struct Settings {
+    origin: String,
+    secret: hmac::Key,
+    mail: mail::Mailer,
+    secure: bool,
+    avatars: bool,
+}
+impl Settings {
+    pub fn load() -> std::result::Result<Self, &'static str> {
+        let vars = Config::values()?;
+        let bytes = vars
+            .get("AUTH_SECRET")
+            .and_then(|v| hex::decode(v).ok())
+            .and_then(|v| <[u8; 32]>::try_from(v).ok())
+            .ok_or("AUTH_SECRET 需要 32 字节随机十六进制密钥")?;
+        let avatars = match vars.get("QQ_AVATAR_ENABLED").map(String::as_str) {
+            None | Some("false") => false,
+            Some("true") => true,
+            _ => return Err("QQ_AVATAR_ENABLED 无效"),
+        };
+        let dev = cfg!(debug_assertions);
+        let origin = vars
+            .get("PUBLIC_ORIGIN")
+            .map(String::as_str)
+            .or(dev.then_some("http://127.0.0.1:5173"))
+            .ok_or("缺少 PUBLIC_ORIGIN")?;
+        validate_origin(origin, dev)?;
+        let mail = if dev {
+            mail::Mailer::local()?
+        } else {
+            mail::Mailer::smtp(&vars)?
+        };
+        Ok(Self {
+            origin: origin.to_owned(),
+            secret: hmac::Key::new(hmac::HMAC_SHA256, &bytes),
+            mail,
+            secure: origin.starts_with("https://"),
+            avatars,
+        })
+    }
+    /// Local isolated test configuration. The server entry point only uses load().
+    pub fn local_test(secret: [u8; 32]) -> std::result::Result<Self, &'static str> {
+        Ok(Self {
+            origin: "http://127.0.0.1:5173".into(),
+            secret: hmac::Key::new(hmac::HMAC_SHA256, &secret),
+            mail: mail::Mailer::local()?,
+            secure: false,
+            avatars: false,
+        })
+    }
+    fn cookie_name(&self) -> &'static str {
+        if self.secure {
+            "__Host-ca_session"
+        } else {
+            "ca_session_dev"
+        }
+    }
+}
+fn validate_origin(origin: &str, dev: bool) -> std::result::Result<(), &'static str> {
+    let url = reqwest::Url::parse(origin).map_err(|_| "PUBLIC_ORIGIN 无效")?;
+    let local = dev
+        && url.scheme() == "http"
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if (url.scheme() != "https" && !local) || url.origin().ascii_serialization() != origin {
+        return Err("PUBLIC_ORIGIN 需要精确的 HTTPS 源，开发环境允许本机 HTTP");
+    }
+    Ok(())
+}
+
+struct Service {
+    pool: PgPool,
+    settings: Settings,
+    limits: throttle::Limits,
+    hashing: Arc<Semaphore>,
+    sending: Arc<Semaphore>,
+    fetching: Arc<Semaphore>,
+}
+type Auth = Arc<Service>;
+
+#[derive(Clone, Copy)]
+struct Client(IpAddr);
+
+async fn boundary(State(auth): State<Auth>, mut req: Request, next: Next) -> Result<Response> {
+    if matches!(*req.method(), Method::POST | Method::PATCH) {
+        let mut origins = req.headers().get_all(header::ORIGIN).iter();
+        if origins.next().map(|v| v.as_bytes()) != Some(auth.settings.origin.as_bytes())
+            || origins.next().is_some()
+        {
+            return Err(ApiError::Forbidden);
+        }
+        // Never accept client-supplied forwarding headers as a trusted peer.
+        let ip = req
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|a| a.0.ip())
+            .ok_or(ApiError::Forbidden)?;
+        req.extensions_mut().insert(Client(ip));
+    }
+    Ok(next.run(req).await)
+}
+
+fn service(pool: PgPool, settings: Settings) -> Auth {
+    Arc::new(Service {
+        pool,
+        settings,
+        limits: throttle::Limits::default(),
+        hashing: Arc::new(Semaphore::new(1)),
+        sending: Arc::new(Semaphore::new(4)),
+        fetching: Arc::new(Semaphore::new(2)),
+    })
+}
+
+pub(crate) fn routes(pool: PgPool, settings: Settings) -> Router {
+    let state = service(pool, settings);
+    Router::new()
+        .route("/api/v1/auth/codes", post(codes::send))
+        .route("/api/v1/auth/register", post(credentials::register))
+        .route("/api/v1/auth/password-resets", post(credentials::reset))
+        .route("/api/v1/auth/login", post(sessions::login))
+        .route("/api/v1/auth/logout", post(sessions::logout))
+        .route("/api/v1/me", get(sessions::me).patch(sessions::edit))
+        .route("/api/v1/avatars/{key}", get(avatar::image))
+        .route_layer(middleware::from_fn_with_state(state.clone(), boundary))
+        .with_state(state)
+}
+
+impl From<sqlx::Error> for ApiError {
+    fn from(_: sqlx::Error) -> Self {
+        tracing::warn!("database operation failed");
+        Self::Unavailable
+    }
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        codes::send,
+        credentials::register,
+        credentials::reset,
+        sessions::login,
+        sessions::logout,
+        sessions::me,
+        sessions::edit,
+        avatar::image
+    ),
+    components(schemas(
+        codes::CodeRequest,
+        codes::Purpose,
+        credentials::Registration,
+        credentials::Reset,
+        sessions::Login,
+        sessions::Update,
+        sessions::Account,
+        sessions::Profile
+    ))
+)]
+pub(crate) struct AuthDoc;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn origin_is_exact_and_https_in_release() {
+        assert!(validate_origin("https://club.example", false).is_ok());
+        assert!(validate_origin("http://127.0.0.1:5173", true).is_ok());
+        for origin in [
+            "null",
+            "http://localhost",
+            "http://club.example",
+            "https://club.example/",
+            "https://x:pwd@club.example",
+            "https://club.example/path",
+        ] {
+            assert!(validate_origin(origin, false).is_err());
+        }
+    }
+}

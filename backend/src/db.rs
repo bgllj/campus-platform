@@ -53,6 +53,8 @@ pub async fn check_schema(pool: &PgPool) -> Result<(), ReadinessError> {
         DB_TIMEOUT,
         sqlx::query_as::<_, (i64, Vec<u8>, bool)>(
             "SELECT version, checksum, success AND to_regclass('audit_events') IS NOT NULL
+         AND to_regclass('users') IS NOT NULL AND to_regclass('sessions') IS NOT NULL
+         AND to_regclass('verification_codes') IS NOT NULL AND to_regclass('avatar_cache') IS NOT NULL
          FROM _sqlx_migrations ORDER BY version",
         )
         .fetch_all(pool),
@@ -76,4 +78,24 @@ pub async fn check_schema(pool: &PgPool) -> Result<(), ReadinessError> {
         return Err(ReadinessError::Schema);
     }
     Ok(())
+}
+
+/// Bound periodic housekeeping to small batches. Expiry is enforced on every read.
+pub async fn maintain(pool: PgPool) {
+    let mut timer = tokio::time::interval(Duration::from_secs(300));
+    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    timer.tick().await;
+    loop {
+        timer.tick().await;
+        for statement in [
+            "DELETE FROM verification_codes WHERE (email_key,purpose) IN (SELECT email_key,purpose FROM verification_codes WHERE expires_at<now() LIMIT 500 FOR UPDATE SKIP LOCKED)",
+            "DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at<now() OR revoked_at IS NOT NULL OR last_seen_at<now()-interval '30 minutes' LIMIT 500 FOR UPDATE SKIP LOCKED)",
+            "DELETE FROM avatar_cache WHERE opaque_key IN (SELECT opaque_key FROM avatar_cache WHERE expires_at<now() LIMIT 500 FOR UPDATE SKIP LOCKED)",
+        ] {
+            if sqlx::query(statement).execute(&pool).await.is_err() {
+                tracing::warn!("maintenance deferred");
+                break;
+            }
+        }
+    }
 }

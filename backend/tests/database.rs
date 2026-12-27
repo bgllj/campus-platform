@@ -155,7 +155,10 @@ async fn readiness_reflects_pool_exhaustion_and_recovery(pool: PgPool) -> TestRe
         .max_connections(1)
         .connect_with((*pool.connect_options()).clone())
         .await?;
-    let app = router(one.clone());
+    let app = router(
+        one.clone(),
+        campus_api::auth::Settings::local_test([1; 32])?,
+    );
     let held = one.acquire().await?;
     let request = || Request::get("/api/v1/health/ready").body(Body::empty());
     let response = tokio::time::timeout(
@@ -170,3 +173,6 @@ async fn readiness_reflects_pool_exhaustion_and_recovery(pool: PgPool) -> TestRe
     one.close().await;
     Ok(())
 }
+
+#[path = "database/identity.rs"]
+mod identity;

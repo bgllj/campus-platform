@@ -1,6 +1,11 @@
 //! Trusted actor data must come from the server-side session, never from a request DTO.
 use crate::error::ApiError;
 
+/// Optional policy extension. Email verification confers no campus eligibility.
+pub trait CampusEligibility {
+    fn is_verified_student(&self, actor: Actor) -> bool;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Member,
@@ -22,6 +27,10 @@ impl Actor {
             return Err(ApiError::Forbidden);
         }
         Ok(Self { user_id, role })
+    }
+
+    pub fn user_id(self) -> i64 {
+        self.user_id
     }
 
     pub fn require_admin(self) -> Result<Admin, ApiError> {

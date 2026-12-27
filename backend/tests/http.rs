@@ -13,10 +13,13 @@ use uuid::Uuid;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
-async fn offline_app() -> axum::Router {
+async fn offline_app() -> Result<axum::Router, Box<dyn Error>> {
     let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
     pool.close().await;
-    router(pool)
+    Ok(router(
+        pool,
+        campus_api::auth::Settings::local_test([1; 32])?,
+    ))
 }
 
 async fn body(response: Response) -> Result<Value, Box<dyn Error>> {
@@ -26,7 +29,7 @@ async fn body(response: Response) -> Result<Value, Box<dyn Error>> {
 
 #[tokio::test]
 async fn liveness_is_independent_and_readiness_fails_closed() -> TestResult {
-    let app = offline_app().await;
+    let app = offline_app().await?;
     let live = app
         .clone()
         .oneshot(Request::get("/api/v1/health/live").body(Body::empty())?)
@@ -58,7 +61,7 @@ async fn liveness_is_independent_and_readiness_fails_closed() -> TestResult {
 
 #[tokio::test]
 async fn rejections_use_the_public_error_contract() -> TestResult {
-    let app = offline_app().await;
+    let app = offline_app().await?;
     for (method, uri, status, code) in [
         ("POST", "/api/v1/version", 405, "METHOD_NOT_ALLOWED"),
         ("GET", "/unpublished?q=private", 404, "NOT_FOUND"),
@@ -83,7 +86,7 @@ async fn rejections_use_the_public_error_contract() -> TestResult {
 
 #[tokio::test]
 async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
-    let app = offline_app().await;
+    let app = offline_app().await?;
     let response = app
         .clone()
         .oneshot(Request::get("/api/v1/openapi.json").body(Body::empty())?)
@@ -95,14 +98,34 @@ async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
         "regenerate docs/openapi.json with cargo run --locked -- openapi"
     );
     assert_eq!(spec, serde_json::to_value(ApiDoc::openapi())?);
+    assert_eq!(spec["info"]["title"], "计算机协会");
+    assert_eq!(
+        spec["paths"]["/api/v1/avatars/{key}"]["get"]["responses"]["200"]["content"]["image/jpeg"]
+            ["schema"]["format"],
+        "binary"
+    );
+    assert_eq!(
+        spec["components"]["securitySchemes"]["session"]["in"],
+        "cookie"
+    );
+    assert!(spec["paths"]["/api/v1/me"]["patch"]["security"][0]["session"].is_array());
     for (path, operations) in spec["paths"].as_object().ok_or("missing paths")? {
-        let response = app
-            .clone()
-            .oneshot(Request::get(path).body(Body::empty())?)
-            .await?;
-        let code = response.status().as_u16().to_string();
-        assert_ne!(code, "404");
-        assert!(operations["get"]["responses"][&code]["headers"]["X-Request-ID"].is_object());
+        for (method, op) in operations.as_object().ok_or("missing operation")? {
+            let req = Request::builder()
+                .method(method.to_ascii_uppercase().as_str())
+                .uri(path.replace("{key}", "invalid"))
+                .body(Body::empty())?;
+            let response = app.clone().oneshot(req).await?;
+            let code = response.status().as_u16().to_string();
+            if !path.contains("{key}") {
+                assert_ne!(code, "404");
+            }
+            assert_ne!(code, "405");
+            assert!(
+                op["responses"][&code]["headers"]["X-Request-ID"].is_object(),
+                "{method} {path}: {code}"
+            );
+        }
     }
     Ok(())
 }

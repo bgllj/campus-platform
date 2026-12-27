@@ -1,17 +1,25 @@
 [package]
 name = "campus-api"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
 publish = false
 
 [dependencies]
+argon2 = "0.6"
+hex = "0.4"
+ring = "0.17"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+unicode-normalization = "0.1"
 axum = { version = "0.8", features = ["ws"] }
 dotenvy = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "tls-rustls-ring", "migrate", "macros", "uuid"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json"] }
 utoipa = { version = "6", features = ["uuid"] }
@@ -26,6 +34,16 @@ db-tests = []
 [[test]]
 name = "database"
 required-features = ["db-tests"]
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.dev.package.argon2]
+opt-level = 2
+
+[profile.dev.package.blake2]
+opt-level = 2
 
 [lints.rust]
 unsafe_code = "forbid"

@@ -6,16 +6,19 @@ use campus_api::ApiDoc;
 use tower::ServiceExt;
 use utoipa::OpenApi;
 
-fn router() -> axum::Router {
+fn router() -> Result<axum::Router, Box<dyn std::error::Error>> {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .connect_lazy_with(sqlx::postgres::PgConnectOptions::new());
-    campus_api::router(pool)
+    Ok(campus_api::router(
+        pool,
+        campus_api::auth::Settings::local_test([1; 32])?,
+    ))
 }
 
 #[tokio::test]
 async fn version_matches_build_and_openapi() -> Result<(), Box<dyn std::error::Error>> {
     let path = "/api/v1/version";
-    let response = router()
+    let response = router()?
         .oneshot(Request::get(path).body(Body::empty())?)
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -44,7 +47,7 @@ async fn unknown_and_write_routes_are_rejected() -> Result<(), Box<dyn std::erro
             .method(method)
             .uri(path)
             .body(Body::empty())?;
-        assert_eq!(router().oneshot(request).await?.status(), expected);
+        assert_eq!(router()?.oneshot(request).await?.status(), expected);
     }
     Ok(())
 }

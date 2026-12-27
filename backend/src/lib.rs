@@ -1,5 +1,6 @@
 pub mod access;
 pub mod audit;
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -83,12 +84,81 @@ impl utoipa::Modify for Metadata {
     fn modify(&self, document: &mut utoipa::openapi::OpenApi) {
         // Cargo doesn't declare a distribution licence for this private application.
         document.info.license = None;
+        document.merge(auth::AuthDoc::openapi());
+        use utoipa::openapi::{
+            Ref, RefOr,
+            content::Content,
+            header::Header,
+            response::Response,
+            schema::{KnownFormat, Object, SchemaFormat, Type},
+            security::{ApiKey, ApiKeyValue, SecurityScheme},
+        };
+        document
+            .components
+            .get_or_insert_default()
+            .add_security_scheme(
+                "session",
+                SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::with_description(
+                    "__Host-ca_session",
+                    "仅本机 HTTP 开发环境使用 ca_session_dev",
+                ))),
+            );
+        for item in document.paths.paths.values_mut() {
+            for op in [&mut item.get, &mut item.post, &mut item.patch]
+                .into_iter()
+                .flatten()
+            {
+                let mut error = |code: &str, description: &str| {
+                    op.responses
+                        .responses
+                        .entry(code.into())
+                        .or_insert_with(|| {
+                            let mut response = Response::new(description);
+                            response.content.insert(
+                                "application/json".into(),
+                                Content::new(Some(Ref::from_schema_name("ErrorResponse"))).into(),
+                            );
+                            RefOr::T(response)
+                        });
+                };
+                if op.request_body.is_some() {
+                    error("400", "请求格式错误");
+                    error("413", "请求内容过大");
+                    error("415", "请求必须是 JSON");
+                }
+                if !matches!(
+                    op.operation_id.as_deref(),
+                    Some("spec" | "live" | "version")
+                ) {
+                    error("503", "服务暂不可用");
+                }
+                for (status, response) in &mut op.responses.responses {
+                    if let RefOr::T(value) = response {
+                        value.headers.insert(
+                            "X-Request-ID".to_string(),
+                            Header::new(Object::with_type(Type::String)).into(),
+                        );
+                        if let Some(RefOr::T(content)) = value.content.get_mut("image/jpeg") {
+                            let mut schema = Object::with_type(Type::String);
+                            schema.format = Some(SchemaFormat::KnownFormat(KnownFormat::Binary));
+                            content.schema = Some(schema.into());
+                        }
+                        if status == "429" {
+                            value.headers.insert(
+                                "Retry-After".into(),
+                                Header::new(Object::with_type(Type::Integer)).into(),
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "计算机协会校园服务平台", description = "公开系统端点。每个响应均附服务端生成的 X-Request-ID。"),
+    info(title = "计算机协会", description = "公开系统端点与账号服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
     modifiers(&Metadata),
     paths(version, live, ready, spec),
     components(schemas(
@@ -103,13 +173,14 @@ impl utoipa::Modify for Metadata {
 )]
 pub struct ApiDoc;
 
-pub fn router(pool: PgPool) -> Router {
+pub fn router(pool: PgPool, settings: auth::Settings) -> Router {
     Router::new()
         .route("/api/v1/version", get(version))
         .route("/api/v1/health/live", get(live))
         .route("/api/v1/health/ready", get(ready))
         .route("/api/v1/openapi.json", get(spec))
+        .with_state(pool.clone())
+        .merge(auth::routes(pool, settings))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn(telemetry::observe))
-        .with_state(pool)
 }

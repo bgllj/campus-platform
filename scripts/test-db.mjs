@@ -13,7 +13,7 @@ url.port = String(port)
 url.password = process.env.POSTGRES_PASSWORD
 const result = spawnSync(
   'cargo',
-  ['test', '--locked', '--features', 'db-tests', '--test', 'database'],
+  ['test', '--locked', '--features', 'db-tests', '--lib', '--test', 'database'],
   {
     cwd: new URL('../backend/', import.meta.url),
     env: { ...process.env, DATABASE_URL: url.href },

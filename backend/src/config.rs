@@ -10,6 +10,10 @@ pub struct Config {
 
 impl Config {
     pub fn load() -> Result<Self, &'static str> {
+        Self::parse(&Self::values()?, cfg!(debug_assertions))
+    }
+
+    pub(crate) fn values() -> Result<HashMap<String, String>, &'static str> {
         let mut values = HashMap::new();
         // A release binary must never pick up a developer's checkout or a parent .env.
         if cfg!(debug_assertions) {
@@ -23,6 +27,13 @@ impl Config {
             }
         }
         for key in [
+            "AUTH_SECRET",
+            "PUBLIC_ORIGIN",
+            "QQ_AVATAR_ENABLED",
+            "SMTP_HOST",
+            "SMTP_USER",
+            "SMTP_PASSWORD",
+            "SMTP_FROM",
             "API_BIND",
             "DB_POOL_MAX",
             "DATABASE_URL",
@@ -37,7 +48,7 @@ impl Config {
                 Err(env::VarError::NotPresent) => {}
             }
         }
-        Self::parse(&values, cfg!(debug_assertions))
+        Ok(values)
     }
 
     fn parse(values: &HashMap<String, String>, development: bool) -> Result<Self, &'static str> {

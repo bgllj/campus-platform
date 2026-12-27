@@ -49,14 +49,19 @@ async fn run() -> Result<(), &'static str> {
         _ => return Err("仅支持 serve、migrate 或 openapi"),
     }
     let config = Config::load()?;
+    let settings = campus_api::auth::Settings::load()?;
     let listener = TcpListener::bind(config.bind)
         .await
         .map_err(|_| "监听地址不可用")?;
     let pool = db::pool(&config);
     tracing::info!(address=%config.bind,max_connections=config.max_connections,"API listening");
-    let result = axum::serve(listener, router(pool.clone()))
+    let cleanup = tokio::spawn(db::maintain(pool.clone()));
+    let app = router(pool.clone(), settings)
+        .into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await;
+    cleanup.abort();
     if tokio::time::timeout(Duration::from_secs(5), pool.close())
         .await
         .is_err()

@@ -64,7 +64,14 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         // Use the same finaliser for typed errors, extractor failures and router rejections.
-        self.details().0.into_response()
+        let mut response = self.details().0.into_response();
+        if self == Self::RateLimited {
+            response.headers_mut().insert(
+                header::RETRY_AFTER,
+                axum::http::HeaderValue::from_static("60"),
+            );
+        }
+        response
     }
 }
 

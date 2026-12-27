@@ -39,7 +39,7 @@ async fn logs_contain_route_template_and_server_id_without_credentials() -> Test
     tracing::subscriber::set_global_default(logger)?;
     let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
     pool.close().await;
-    let app = router(pool);
+    let app = router(pool, campus_api::auth::Settings::local_test([1; 32])?);
     let mut ids = Vec::new();
     for path in ["/api/v1/version?secret=do-not-log", "/do-not-log"] {
         let request = Request::get(path)

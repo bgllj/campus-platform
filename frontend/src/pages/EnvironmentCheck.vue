@@ -45,12 +45,12 @@ onMounted(check)
       <div class="flex items-center gap-3 font-bold text-lg">
         <span class="mark"><Terminal aria-hidden="true" /></span>计算机协会
       </div>
-      <span class="font-mono text-xs tracking-wider text-slate-600">DEV / 02</span>
+      <a class="text-sm text-primary" href="/">返回账号页</a>
     </header>
     <main>
       <div class="hero">
         <div>
-          <p class="eyebrow">校园服务平台</p>
+          <p class="eyebrow">开发工具</p>
           <h1>开发环境检查</h1>
           <p class="description">检查接口连接、数据库和迁移版本。</p>
         </div>

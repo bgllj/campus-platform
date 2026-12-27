@@ -1,6 +1,6 @@
 {
   "name": "campus-platform-web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "node ../scripts/test-browser.mjs",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview"
   },

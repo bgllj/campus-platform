@@ -6,8 +6,8 @@ V0.4 目标架构。当前落地范围见 [进度](PROGRESS.md)。一个 Monorep
 
 | 目录 | 设计职责 |
 |---|---|
-| frontend/src/app、pages | Vue 3 Composition API、Router 路由拆包、Pinia 会话与未读摘要。页面按区独立加载。 |
-| frontend/src/features、shared、components/ui | 各业务表单和视图、请求与 WS 客户端、时间格式、shadcn-vue 基础组件。连接由应用统一管理。 |
+| frontend/src/App.vue、router.ts、pages | Vue 3 Composition API、Router 路由拆包、Pinia 会话，未读摘要待接入。页面按区独立加载。 |
+| frontend/src/lib、components、components/ui | 各业务表单和视图、请求与 WS 客户端、时间格式、shadcn-vue 基础组件。连接由应用统一管理。 |
 | backend/src/main.rs、lib.rs 及同级模块 | Axum 装配与 Tokio 运行时，共享池、请求 ID、错误、tracing、配置与权限判断。 |
 | auth、users | 验证码、密码、会话、昵称、头像同意和缓存。资格策略接口仅预留，既有操作无需在校身份。 |
 | club、activities、tools | 资料、报名窗口、投稿和已核验条目。首页复用领域查询，不复制预览记录。 |
@@ -19,7 +19,13 @@ V0.4 目标架构。当前落地范围见 [进度](PROGRESS.md)。一个 Monorep
 
 Handler 只负责提取、输入校验和响应映射。Service 控制事务、权限及状态。Repository 接受连接或事务执行参数化 SQL。DTO 和数据库实体分离，公开返回严格白名单。简单域按需拆分文件，不引入空层。跨域由用例服务编排，类型化调用，禁止从后台直接改私有状态。
 
-## 阶段 3 请求链路
+## 阶段 4 前端流程
+
+Vue Router 懒加载页面，App.vue 统一管理导航、标题、焦点和会话重验。SiteHeader 与资料页读取同一个 Pinia 实例。公开页独立渲染，受保护页等待 GET /api/v1/me。账号切换后按用户标识重新挂载私有组件，避免沿用上一账号的草稿。重复校验取消旧请求并用递增序号丢弃迟到结果。
+
+lib/api.ts 负责同源约束、超时、调用方取消、响应封装和安全错误文案。业务模块负责响应字段白名单。侧重交互的状态留在各组件中。页面从浏览器缓存恢复、标签页重新可见、收到同源刷新信号时重验会话。对已打开的未实现模块只显示明确的说明，不查询假接口。
+
+## 服务端与请求链路
 
 - main 按子命令选择服务、迁移或契约导出。config 校验监听地址和数据库参数。db 负责 SQLx 连接池与迁移，迁移独占一条短期连接，退出释放锁。服务使用惰性连接池，数据库暂时不可用时仍能响应存活检查。
 - Axum 在进入处理函数前由 telemetry 分配请求编号。认证与就绪接口共用 SQLx 连接池。error 统一处理业务错误与路由拒绝，覆盖底层错误详情。完成时记录路由模板、耗时、状态和编号。
@@ -31,7 +37,7 @@ Handler 只负责提取、输入校验和响应映射。Service 控制事务、�
 1. auth/mod.rs 校验配置和 Origin，按 TCP 对端记来源。throttle.rs 使用有上限的单进程时间窗口，对邮箱、来源及全局分别控制频率。codes.rs 写入用途绑定的验证码 MAC。mail.rs 有界异步发送邮件。
 2. credentials.rs 校验账号输入并在阻塞线程执行 Argon2id。避免在哈希或邮件等待期间持有数据库事务。sessions.rs 负责登录、会话及个人资料。密码重置和资料编辑均先锁用户再处理会话。
 3. avatar.rs 在授权且启用时获取固定来源图片。网络请求在事务外执行，回写前检查本次授权。请求失败仍可登录。访问在校资格预留 access::CampusEligibility 接口，当前无实现和门槛。
-4. AccountPage.vue 处理表单和路由，Pinia 中的账号资料与 CSRF 令牌仅驻内存。页面刷新与重新切回个人资料时通过 GET /me 核验会话。
+4. AccountPage.vue 处理登录、注册、密码找回，ProfilePage.vue 管理资料和退出，Pinia 中的账号资料与 CSRF 令牌仅驻内存。页面刷新与重新切回个人资料时通过 GET /me 核验会话。
 
 ## 业务规划中的两个关键提交边界
 

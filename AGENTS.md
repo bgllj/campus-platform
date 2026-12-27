@@ -1,10 +1,11 @@
 # 校园服务平台协作约定
 
-始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.4 为准。当前授权到阶段 1，结束等待负责人验收。
+始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.4 为准。阶段 2 已完成，等负责人验收后再进入阶段 3。
 
 - 目标是了解协会、站内组队与协作、发现已核验工具。访客可读公开内容，写操作须登录。数字 QQ 邮箱验证独立于学籍，不收集证件。禁止泄漏邮箱、QQ 号码或头像源地址。
 - 招募先公开后审，重要修改原编号复审。工具先审后发布。缺额按总容量和有效成员计算。申请批准、成员和通知原子提交。停招不解散。一个队伍一个房间，撤权覆盖所有连接、历史和推送。管理员按案件访问最小证据。
 - 单仓库模块化单体。frontend 用 Vue 3 script setup、严格 TypeScript、Vite、Router、Pinia、Tailwind CSS 和 shadcn-vue。backend 用 Rust、Axum、Tokio、SQLx、Serde、tracing、utoipa。PostgreSQL 和 SQLx Migrations 管理数据。单实例 Axum WebSocket，无 Redis、消息队列。部署与 CI 分离。
 - HTTP /api/v1，实时协议见 docs/WEBSOCKET.md。服务端负责权限、时间、输入、状态与并发。安全 Rust，错误传播，避免阻塞。前端区分加载、空、失败及权限状态，优先移动端。禁止日志泄密和伪造测试结果。
-- 根目录先运行 `node scripts/init-env.mjs`、`docker compose up -d --wait db`、`node scripts/check-db.mjs`。frontend 执行 npm ci、npm run dev、npm run lint、npm run format:check、npm test、npm run build、npm run test:e2e。backend 执行 cargo run --locked、cargo fmt --check、cargo clippy --locked --all-targets -- -D warnings、cargo test --locked --all-targets、cargo build --release --locked。具体顺序见 README.md。每阶段按 docs/DEVELOPMENT.md 执行相关检查，更新 PROGRESS、TODO、CHANGELOG 和受影响设计，重大选择写 DECISIONS。汇报改动、迁移、验证与遗留风险。
+- frontend/src 放界面与请求逻辑，backend/src 放 HTTP、配置、数据和权限模块，backend/migrations 放迁移，scripts 放本地工具，deploy 放部署配置。详细设计见 docs/ARCHITECTURE.md。
+- 根目录先确认未设置外部 DATABASE_URL，再运行 `node scripts/init-env.mjs`、`docker compose up -d --wait db`、`node scripts/check-db.mjs`、`cargo run --locked --manifest-path backend/Cargo.toml -- migrate`。实库测试用 `node scripts/test-db.mjs`。frontend 执行 npm ci、npm run dev、npm run lint、npm run format:check、npm test、npm run build、npm run test:e2e。backend 执行 cargo run --locked、cargo fmt --check、cargo clippy --locked --all-targets --all-features -- -D warnings、cargo test --locked --all-targets、cargo build --release --locked。修改 HTTP 契约同步导出 docs/openapi.json。具体顺序见 README.md。每阶段按 docs/DEVELOPMENT.md 执行相关检查，更新 PROGRESS、TODO、CHANGELOG 和受影响设计，重大选择写 DECISIONS。汇报改动、迁移、验证与遗留风险。
 - 使用 Conventional Commits，保留用户修改。禁止提交秘密、构建产物和未经授权数据。不得重写已应用迁移、强推或改共享历史。生产操作、付费、域名及不可逆变更单独授权。

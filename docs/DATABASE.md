@@ -1,6 +1,21 @@
 # PostgreSQL 实体关系与状态
 
-V0.4 逻辑设计，阶段 1 不创建业务表。统一 bigint identity 主键，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。所有实体记录 created_at，可变对象另有 updated_at、递增 version。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
+## 阶段 2 已应用迁移
+
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前应用表仅 `audit_events`，没有用户、队伍或学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+
+| 迁移 | 结构与约束 | 回退边界 |
+|---|---|---|
+| [0001](../backend/migrations/0001_audit_events.up.sql) | 主键 id 为 bigint identity。request_id 为 UUID，actor_id、resource_id 为正 bigint。可空的 resource_version、case_id 有值时也须为正。action、resource_type、reason_code 为受格式与长度限制的文本代码。created_at 由数据库写入 timestamptz。 | 触发器拒绝 UPDATE、DELETE、TRUNCATE。[回退脚本](../backend/migrations/0001_audit_events.down.sql) 在独占锁内确认表为空，否则失败并保留记录。 |
+| [0002](../backend/migrations/0002_audit_lookup.up.sql) | 为资源历史建立 (resource_type, resource_id, created_at DESC, id DESC) 索引，另建 request_id 索引。 | [回退脚本](../backend/migrations/0002_audit_lookup.down.sql) 只移除这两个索引。 |
+
+审计由业务事务传入管理员身份和结构化操作，写入失败须回滚整个事务。当前 actor_id 与 case_id 只受数值约束，相应实体落地时再补引用校验。多类型资源由所属领域在事务中验证。
+
+就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析审计表。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
+
+## V0.4 业务逻辑设计
+
+下列业务实体按阶段落地。统一 bigint identity 主键，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。所有实体记录 created_at，可变对象另有 updated_at、递增 version。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
 
 ## 关系与表
 

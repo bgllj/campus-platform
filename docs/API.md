@@ -2,21 +2,38 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 1 实际端点
+## 阶段 2 已实现接口
 
-公开 GET /api/v1/version 只返回构建版本。HTTP 200 示例见下，版本来自 Cargo.toml。该端点不做数据库探活。启动后的未知路径和错误方法由 Axum 返回 404、405。统一业务错误体和对外 OpenAPI 产物在阶段 2 实现。下文均为目标契约。
+以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
+
+| 路径 | 成功响应与依赖 |
+|---|---|
+| /api/v1/version | 200，`{"data":{"version":"0.2.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
+| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及审计表则返回 503。 |
+| /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
+
+只有 ready 访问数据库。请求编号在失败响应体与响应头中一致。就绪失败示例为
 
 ```json
-{"data":{"version":"0.1.0"}}
+{"request_id":"00000000-0000-4000-8000-000000000001","error":{"code":"UNAVAILABLE","message":"服务暂未就绪，请稍后重试"}}
 ```
 
-## 通用约定
+从仓库根目录运行以下命令更新 [OpenAPI 快照](openapi.json)。契约测试对照运行时生成值、快照和路由的实际响应状态，避免文档漂移。
+
+```powershell
+cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.json
+```
+
+## 后续业务接口约定
+
+以下为产品目标，按模块逐阶段实现。
 
 - 单条返回 data，列表 data 数组加 meta（page、page_size、has_more、as_of）。默认 1 页、每页 12，上限 50。最新优先，同值按 ID 稳定排序。q 最多 64 字，大小写不敏感的字面子串，category 与之取交集。聊天和通知用游标。时间 ISO 8601 UTC，输入带时区。公开 ID 为不透明字符串。
 - 登录使用 Cookie，写入附 X-CSRF-Token。创建招募、申请、评论、工具投稿和举报须 Idempotency-Key。更新和审批带 version，审核另附 revision 或轮次。相同键同内容重放返回已有编号，异体 409。身份只取会话，不接受客户端指定所有者、缺额、审核状态、成员身份。JSON 初始上限 64 KiB，拒绝未知字段和媒体类型。
 - 返回 200 / 201 含 Location / 202 发信受理 / 204 无正文。动态敏感响应 no-store。公共作者仅返回 id、nickname、avatar_path。公开招募含计算所得 vacancies、capacity、member_count、状态和时间，不返回成员名册、邮箱、申请或群凭证。
 
-## 端点
+## 规划业务端点
 
 同一行内 GET、POST 等分别对应所列动作。除公开读取及认证入口外均要求登录。具体权限由 [权限矩阵](SECURITY.md) 限定。
 
@@ -40,7 +57,6 @@
 | GET /notifications，PUT /notifications/{id}/read | 本人站内通知及已读，按游标加载，重复标记安全。 |
 | POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | 名称、原始链接、体验。本人查看进度、退回后重提。 |
 | POST /reports、GET /me/reports | kind 为 tool / recruitment / comment / message / user / other。目标、所见版本和说明，按可见性冻结必要证据。仅返回本人进度和处置摘要。 |
-| GET /health/live、/health/ready | 规划进程与数据库就绪探针，失败 503。 |
 
 ## 管理端
 
@@ -54,7 +70,7 @@
 | /reports，POST /reports/{id}/assign、/reports/{id}/evidence-access、/reports/{id}/resolution | 指派、按案访问与结案。证据不进入普通详情。旧版本需重新核实。 |
 | POST /sanctions、/sanctions/{id}/revoke、/content-actions | 指定用户禁言、封禁、解除，或按案件隐藏违规内容。无管理员通用聊天历史接口。 |
 
-## 异常
+## 业务异常规划
 
 错误结构为 error.code、error.message、可选 error.fields 和 request_id，头 X-Request-ID。拒绝回显数据库、验证码和消息正文。
 

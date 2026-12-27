@@ -12,27 +12,13 @@
 
 规划中的 .env.example 仅列名称与非敏感示例，覆盖 APP_ENV、PUBLIC_ORIGIN、DATABASE_URL、DB_POOL_MAX、会话超时、邮件服务、日志级别、镜像标记和证书挂载位置。生产用独立秘密注入和受限文件权限。严禁把秘密放入前端构建变量、仓库、日志和镜像层。
 
-## 开发者命令边界
+## 实时连接的增量成本
 
-阶段 0 可在解压后的项目根目录用 PowerShell 验收文档。
+本地命令见 [README](../README.md)。生产反代 /api/v1/ws 使用 HTTP/1.1 并转发 Upgrade、Connection、Host 和可信来源信息，禁用缓冲，空闲超时建议 75 秒，高于 25 秒心跳。仅开放 TLS。发布时停止接收新连接，向客户端发送重连提示，限时排空。单实例更新有短暂中断，客户端按游标恢复。
 
-```powershell
-Get-Content -Encoding UTF8 .\README.md
-Get-FileHash .\PRD.md -Algorithm SHA256
-Get-ChildItem .\docs\*.md | Select-Object Name, Length
-```
-
-阶段 1 建立工程后拟固定以下命令。届时提供 .env.example 和 dev 配置、校验服务名与安装要求，并将实际跑通的命令更新至 README。目前无这些启动目标。
-
-```powershell
-Copy-Item .env.example .env -WhatIf
-docker compose config --quiet
-docker compose up -d db
-Set-Location backend
-cargo run --locked
-```
-
-首条命令只预览复制动作。确认本地无现存 .env 后再复制，并填写开发配置。另开终端从根目录执行 `Set-Location frontend`、`npm ci`、`npm run dev`。数据库接入后先执行项目指定的 SQLx 迁移步骤。
+- 每条长连接消耗浏览器到代理及代理到后端两个连接、内核缓冲、TLS 和应用队列。先测空闲 RSS，再用增量除以连接数估计单连接开销。队列上限 128 KiB 乘连接数是应用排队数据的最坏预算，另计套接字、任务及序列化。限制文件描述符、并发连接、群发频率与慢消费者。
+- 数据库写量取决于消息数，网络出站量近似为消息字节数乘在线收件人。用实际表与索引增量、WAL、备份和留存天数估算磁盘。批量清理，避免高峰全表扫描。头像缓存、哈希和历史补读需一并测峰值。
+- 在下方三类 HTTP 负载外，分别测纯空闲、活跃群发、历史翻页、断线集中重连、退队撤权和慢读。逐级增加在线连接和每秒消息，固定群规模及文本大小，记录握手失败率、ack 与端到端 P95/P99、丢失或重复、队列水位、断开数、文件描述符、RSS、池等待和数据库增长。出现撤权后泄露立即停止并修复。不能用 HTTP 吞吐推断 WS 容量。
 
 ## 生产发布与回滚设计
 

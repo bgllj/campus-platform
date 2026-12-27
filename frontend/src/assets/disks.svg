@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 154 120" fill="none" stroke="#202a25" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+ <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".7" fill="#202a25" stroke="none"/></pattern>
+ <g id="disk">
+  <path d="M0 3Q0 0 3 0H57L67 10V65Q67 68 64 68H3Q0 68 0 65Z" fill="currentColor"/>
+  <path d="M0 60V68Q0 72 4 72H63Q67 72 67 68V62Q67 68 63 68H3Q0 68 0 60Z" fill="#777463"/>
+  <path d="M12 1H55V23Q55 26 52 26H15Q12 26 12 23Z" fill="#ede9d7"/>
+  <path d="M15 1H49V24H15Z" fill="#bcb59e" stroke-width="1.5"/>
+  <path d="M37 5H44V21H37Z" fill="#26312b" stroke-width="1.25"/>
+  <path d="M9 68V36Q9 32 13 32H54Q58 32 58 36V68Z" fill="#fff8de"/>
+  <path d="M10 59H57V67H10Z" fill="#fff" stroke-width="1.5"/>
+  <path d="M15 40H51M15 46H51M15 52H40" stroke-width="1.5"/>
+  <path d="M4 58V62M63 58V62"/>
+  <path d="M58 19H66V66H58Z" fill="url(#shade)" stroke="none"/>
+ </g>
+</defs>
+<ellipse cx="78" cy="100" rx="64" ry="10" fill="url(#shade)" opacity=".5" stroke="none"/>
+<use href="#disk" transform="translate(16 31)rotate(-15)" color="#82baa3"/>
+<use href="#disk" transform="translate(74 22)rotate(12)" color="#ff783c"/>
+<path d="M17 9V19M12 14H22M128 9V19M123 14H133M141 75V83M137 79H145"/>
+</svg>

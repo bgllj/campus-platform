@@ -1,7 +1,7 @@
 import { readData } from './api'
 
-export async function fetchVersion(): Promise<string> {
-  const data = await readData('/api/v1/version')
+export async function fetchVersion(signal?: AbortSignal): Promise<string> {
+  const data = await readData('/api/v1/version', { signal })
   if (
     data &&
     typeof data === 'object' &&

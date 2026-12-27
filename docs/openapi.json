@@ -3,7 +3,7 @@
   "info": {
     "title": "计算机协会",
     "description": "公开系统端点与账号服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/v1/auth/codes": {

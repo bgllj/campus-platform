@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiFailure, readData } from './api'
+import { ApiFailure, explain, readData } from './api'
 
 export type Account = {
   id: string
@@ -52,37 +52,75 @@ export function nicknameValid(name: string) {
     !/qq|微信|wechat|http|加群/i.test(clean.replace(/[ _·-]/g, ''))
   )
 }
+const destinations = new Set([
+  '/',
+  '/teams',
+  '/tools',
+  '/me',
+  '/messages',
+  '/notifications',
+  '/dev',
+])
 export function returnPath(value: unknown) {
-  return value === '/dev' ? '/dev' : '/me'
+  return typeof value === 'string' && destinations.has(value) ? value : '/me'
 }
 
 export const useAccount = defineStore('account', () => {
   const profile = ref<Account | null>(null)
+  const state = ref<'unknown' | 'pending' | 'ready' | 'unavailable' | 'denied'>('unknown')
+  const errorMessage = ref('')
+  const note = ref('')
   let revision = 0
-  async function restore() {
-    const version = ++revision
+  let active: AbortController | undefined
+
+  function invalidate() {
+    active?.abort()
+    return ++revision
+  }
+  async function restore(background = false) {
+    const version = invalidate()
+    active = new AbortController()
+    if (!background || state.value !== 'ready') state.value = 'pending'
+    errorMessage.value = ''
     try {
-      const result = parseAccount(await readData('/api/v1/me'))
-      if (version === revision) profile.value = result
+      const current = parseAccount(await readData('/api/v1/me', { signal: active.signal }))
+      if (version !== revision) return false
+      profile.value = current
+      state.value = 'ready'
     } catch (error) {
-      if (version === revision) profile.value = null
-      if (!(error instanceof ApiFailure && error.status === 401)) throw error
+      if (version !== revision) return false
+      profile.value = null
+      const status = error instanceof ApiFailure ? error.status : 0
+      state.value = status === 401 ? 'ready' : status === 403 ? 'denied' : 'unavailable'
+      if (status !== 401) errorMessage.value = explain(error)
     }
+    return true
   }
   async function save(nickname: string, avatar_consent: boolean) {
-    const version = ++revision
+    const current = profile.value
+    if (!current) throw new ApiFailure(401)
+    const version = invalidate()
     const result = parseAccount(
       await readData('/api/v1/me', {
         method: 'PATCH',
-        csrf: profile.value?.csrf_token,
+        csrf: current.csrf_token,
         body: { nickname, avatar_consent },
       }),
     )
-    if (revision === version) profile.value = result
+    if (version !== revision || current.id !== result.id) throw new ApiFailure(409)
+    profile.value = result
   }
   function clear() {
-    revision++
+    invalidate()
+    state.value = 'ready'
+    errorMessage.value = ''
     profile.value = null
   }
-  return { profile, restore, save, clear }
+  function announceChange() {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel('association-session')
+    channel.postMessage('refresh')
+    channel.close()
+  }
+  return { profile, state, errorMessage, note, restore, save, clear, announceChange }
 })

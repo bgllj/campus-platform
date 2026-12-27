@@ -2,9 +2,15 @@ use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode},
 };
-use campus_api::{ApiDoc, router};
+use campus_api::ApiDoc;
 use tower::ServiceExt;
 use utoipa::OpenApi;
+
+fn router() -> axum::Router {
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .connect_lazy_with(sqlx::postgres::PgConnectOptions::new());
+    campus_api::router(pool)
+}
 
 #[tokio::test]
 async fn version_matches_build_and_openapi() -> Result<(), Box<dyn std::error::Error>> {

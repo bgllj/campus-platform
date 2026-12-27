@@ -1,0 +1,106 @@
+use axum::{
+    Json,
+    http::{StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::Serialize;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ApiError {
+    BadRequest,
+    Unauthenticated,
+    Forbidden,
+    NotFound,
+    MethodNotAllowed,
+    Conflict,
+    BodyTooLarge,
+    UnsupportedMedia,
+    ValidationFailed,
+    RateLimited,
+    Internal,
+    Unavailable,
+}
+
+impl ApiError {
+    fn details(self) -> (StatusCode, &'static str) {
+        use StatusCode as S;
+        match self {
+            Self::BadRequest => (S::BAD_REQUEST, "请求格式错误"),
+            Self::Unauthenticated => (S::UNAUTHORIZED, "请先登录"),
+            Self::Forbidden => (S::FORBIDDEN, "无操作权限"),
+            Self::NotFound => (S::NOT_FOUND, "资源不存在"),
+            Self::MethodNotAllowed => (S::METHOD_NOT_ALLOWED, "请求方法不支持"),
+            Self::Conflict => (S::CONFLICT, "数据已变更，请刷新后重试"),
+            Self::BodyTooLarge => (S::PAYLOAD_TOO_LARGE, "请求内容过大"),
+            Self::UnsupportedMedia => (S::UNSUPPORTED_MEDIA_TYPE, "不支持的内容类型"),
+            Self::ValidationFailed => (S::UNPROCESSABLE_ENTITY, "请检查输入"),
+            Self::RateLimited => (S::TOO_MANY_REQUESTS, "操作过于频繁"),
+            Self::Internal => (S::INTERNAL_SERVER_ERROR, "服务内部错误"),
+            Self::Unavailable => (S::SERVICE_UNAVAILABLE, "服务暂未就绪，请稍后重试"),
+        }
+    }
+
+    fn from_status(status: StatusCode) -> Self {
+        match status.as_u16() {
+            400 => Self::BadRequest,
+            401 => Self::Unauthenticated,
+            403 => Self::Forbidden,
+            404 => Self::NotFound,
+            405 => Self::MethodNotAllowed,
+            409 => Self::Conflict,
+            413 => Self::BodyTooLarge,
+            415 => Self::UnsupportedMedia,
+            422 => Self::ValidationFailed,
+            429 => Self::RateLimited,
+            503 => Self::Unavailable,
+            _ => Self::Internal,
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        // Use the same finaliser for typed errors, extractor failures and router rejections.
+        self.details().0.into_response()
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErrorBody {
+    code: ApiError,
+    message: &'static str,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErrorResponse {
+    request_id: Uuid,
+    error: ErrorBody,
+}
+
+pub(crate) fn normalise(response: &mut Response, request_id: Uuid) -> Option<ApiError> {
+    let status = response.status();
+    if !status.is_client_error() && !status.is_server_error() {
+        return None;
+    }
+    let code = ApiError::from_status(status);
+    let (status, message) = code.details();
+    // Never forward a framework or driver error body. Retain protocol headers such as Allow.
+    let mut safe = (
+        status,
+        Json(ErrorResponse {
+            request_id,
+            error: ErrorBody { code, message },
+        }),
+    )
+        .into_response();
+    for name in [header::ALLOW, header::RETRY_AFTER, header::WWW_AUTHENTICATE] {
+        if let Some(value) = response.headers().get(&name) {
+            safe.headers_mut().insert(name, value.clone());
+        }
+    }
+    *response = safe;
+    Some(code)
+}

@@ -1,0 +1,63 @@
+//! Trusted actor data must come from the server-side session, never from a request DTO.
+use crate::error::ApiError;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Member,
+    Admin,
+}
+
+#[derive(Clone, Copy)]
+pub struct Actor {
+    user_id: i64,
+    role: Role,
+}
+
+#[derive(Clone, Copy)]
+pub struct Admin(Actor);
+
+impl Actor {
+    pub fn new(user_id: i64, role: Role) -> Result<Self, ApiError> {
+        if user_id <= 0 {
+            return Err(ApiError::Forbidden);
+        }
+        Ok(Self { user_id, role })
+    }
+
+    pub fn require_admin(self) -> Result<Admin, ApiError> {
+        match self.role {
+            Role::Admin => Ok(Admin(self)),
+            Role::Member => Err(ApiError::Forbidden),
+        }
+    }
+
+    pub fn require_owner(self, owner_id: i64) -> Result<(), ApiError> {
+        if self.user_id == owner_id {
+            Ok(())
+        } else {
+            Err(ApiError::NotFound)
+        }
+    }
+}
+
+impl Admin {
+    pub fn id(self) -> i64 {
+        self.0.user_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn admin_is_not_automatically_resource_owner() -> Result<(), ApiError> {
+        let member = Actor::new(1, Role::Member)?;
+        assert!(member.require_admin().is_err());
+        member.require_owner(1)?;
+        let admin = Actor::new(1, Role::Admin)?.require_admin()?;
+        assert_eq!(admin.id(), 1);
+        assert!(matches!(admin.0.require_owner(2), Err(ApiError::NotFound)));
+        Ok(())
+    }
+}

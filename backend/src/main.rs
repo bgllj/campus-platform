@@ -1,37 +1,84 @@
-use std::{env, error::Error, net::SocketAddr};
+use campus_api::{ApiDoc, config::Config, db, router};
+use std::{env, process::ExitCode, time::Duration};
 use tokio::net::TcpListener;
-
-fn parse_address(value: &str) -> Result<SocketAddr, std::net::AddrParseError> {
-    value.parse()
-}
+use tracing_subscriber::{filter::Targets, prelude::*};
+use utoipa::OpenApi;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
-    tracing_subscriber::fmt().json().init();
-    let bind = match env::var("API_BIND") {
-        Ok(value) => value,
-        Err(env::VarError::NotPresent) => "127.0.0.1:3100".to_owned(),
-        Err(error) => return Err(error.into()),
-    };
-    let listener = TcpListener::bind(parse_address(&bind)?).await?;
-    tracing::info!(address = %listener.local_addr()?, "API listening");
-    axum::serve(listener, campus_api::router())
-        .with_graceful_shutdown(async {
-            if let Err(error) = tokio::signal::ctrl_c().await {
-                tracing::error!(%error, "shutdown signal failed");
-            }
-        })
-        .await?;
-    Ok(())
+async fn main() -> ExitCode {
+    // Exclude third-party event bodies: driver messages can contain SQL or personal data.
+    tracing_subscriber::registry()
+        .with(Targets::new().with_target("campus_api", tracing::Level::INFO))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .with_writer(std::io::stderr),
+        )
+        .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(reason) => {
+            tracing::error!(reason, "command failed");
+            ExitCode::FAILURE
+        }
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+async fn run() -> Result<(), &'static str> {
+    let mut args = env::args().skip(1);
+    let command = args.next();
+    if args.next().is_some() {
+        return Err("仅支持 serve、migrate 或 openapi");
+    }
+    match command.as_deref() {
+        Some("openapi") => {
+            println!(
+                "{}",
+                ApiDoc::openapi()
+                    .to_pretty_json()
+                    .map_err(|_| "生成 OpenAPI 失败")?
+            );
+            return Ok(());
+        }
+        Some("migrate") => {
+            db::migrate(&Config::load()?).await?;
+            tracing::info!("database migrations verified");
+            return Ok(());
+        }
+        Some("serve") | None => {}
+        _ => return Err("仅支持 serve、migrate 或 openapi"),
+    }
+    let config = Config::load()?;
+    let listener = TcpListener::bind(config.bind)
+        .await
+        .map_err(|_| "监听地址不可用")?;
+    let pool = db::pool(&config);
+    tracing::info!(address=%config.bind,max_connections=config.max_connections,"API listening");
+    let result = axum::serve(listener, router(pool.clone()))
+        .with_graceful_shutdown(shutdown())
+        .await;
+    if tokio::time::timeout(Duration::from_secs(5), pool.close())
+        .await
+        .is_err()
+    {
+        tracing::warn!("pool close timed out");
+    }
+    result.map_err(|_| "服务异常停止")
+}
 
-    #[test]
-    fn rejects_invalid_bind_address() {
-        assert!(parse_address("127.0.0.1:65536").is_err());
-        assert!(parse_address("127.0.0.1").is_err());
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = term.recv()=>{},
+                _ = tokio::signal::ctrl_c()=>{},
+            }
+            return;
+        }
+    }
+    if tokio::signal::ctrl_c().await.is_err() {
+        tracing::error!("shutdown signal unavailable");
     }
 }

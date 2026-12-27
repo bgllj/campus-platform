@@ -22,3 +22,29 @@ test('代理中断后重新连接到真实后端', async ({ page }) => {
   await page.getByRole('button', { name: '重新检查' }).click()
   await expect(page.getByRole('status')).toContainText('前后端已连通')
 })
+
+test('数据库已就绪，文档端点通过代理可访问', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('status')).toContainText('数据库已就绪')
+  const link = page.getByRole('link', { name: '查看 OpenAPI 文档' })
+  await expect(link).toHaveAttribute('href', '/api/v1/openapi.json')
+  const schema = await page.request.get('/api/v1/openapi.json')
+  expect(schema.ok()).toBe(true)
+  expect(await schema.json()).toHaveProperty([
+    'paths',
+    '/api/v1/health/ready',
+    'get',
+    'responses',
+    '503',
+  ])
+})
+
+test('就绪检查异常不影响版本显示，重试后恢复', async ({ page }) => {
+  await page.route('**/api/v1/health/ready', (route) => route.abort(), { times: 1 })
+  await page.goto('/')
+  const status = page.getByRole('status')
+  await expect(status).toContainText('未确认数据库就绪')
+  await expect(status).toContainText('前后端已连通')
+  await page.getByRole('button', { name: '重新检查' }).click()
+  await expect(status).toContainText('数据库已就绪')
+})

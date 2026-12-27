@@ -1,20 +1,15 @@
+import { readData } from './api'
+
 export async function fetchVersion(): Promise<string> {
-  const response = await fetch('/api/v1/version', {
-    signal: AbortSignal.timeout(5000),
-    cache: 'no-store',
-  })
-  if (!response.ok) throw new Error('API unavailable')
-  const body: unknown = await response.json()
+  const data = await readData('/api/v1/version')
   if (
-    typeof body === 'object' &&
-    body &&
-    'data' in body &&
-    typeof body.data === 'object' &&
-    body.data &&
-    'version' in body.data
+    data &&
+    typeof data === 'object' &&
+    'version' in data &&
+    typeof data.version === 'string' &&
+    /^\d+\.\d+\.\d+$/.test(data.version)
   ) {
-    const version = body.data.version
-    if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)) return version
+    return data.version
   }
   throw new Error('Invalid version response')
 }

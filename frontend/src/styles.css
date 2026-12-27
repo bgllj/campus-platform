@@ -118,3 +118,26 @@ footer {
     font-size: 13px;
   }
 }
+.services {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+@media (max-width: 850px) {
+  .services {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .services h2 {
+    font-size: 18px;
+  }
+  .panel p {
+    margin-top: 4px;
+  }
+  .hero img {
+    width: 160px;
+  }
+  .hero {
+    padding: 28px 0 16px;
+  }
+}

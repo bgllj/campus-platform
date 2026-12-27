@@ -2,13 +2,13 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 2 已实现接口
+## 阶段 3 已实现的系统接口
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.2.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.3.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
 | /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及审计表则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
@@ -24,6 +24,23 @@
 ```powershell
 cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.json
 ```
+
+## 已实现的账号接口
+
+下表省略 /api/v1。写入要求精确匹配 PUBLIC_ORIGIN 的 Origin，提交字段使用 JSON，拒绝未知字段。登录前的入口不要求会话。需要会话时发送 HttpOnly Cookie，受保护写入另带从 GET /me 获取的 X-CSRF-Token。生产用 __Host-ca_session，本机 HTTP 开发用 ca_session_dev。
+
+| 方法与路径 | 输入与访问条件 | 成功结果 |
+|---|---|---|
+| POST /auth/codes | email、purpose（register 或 reset）。同一邮箱两种用途共用 60 秒发送间隔。 | 202 空响应。仅符合条件时异步发信，不承诺已送达。 |
+| POST /auth/register | email、code、password、nickname、可选 avatar_consent（默认 false）。 | 201 空响应，需登录。 |
+| POST /auth/login | email、password。 | 204，Set-Cookie。身份取自服务端会话。 |
+| POST /auth/password-resets | email、找回用途的 code、new_password。 | 204，撤销该账号全部会话。 |
+| POST /auth/logout | 当前会话及 CSRF 头，无必填正文。 | 204，撤销当前会话并清除 Cookie。 |
+| GET /me | 当前会话。 | 200，data 包含 id、nickname、role、email_verified、avatar_consent、avatar_path 和 csrf_token。 |
+| PATCH /me | 本人会话及 CSRF 头，nickname 和 avatar_consent 至少一个。 | 200，返回更新后的本人资料。 |
+| GET /avatars/{key} | 公开读取有效 UUID 缓存键。 | 200，image/jpeg。过期、撤回、账号不可用、无此键均为 404。 |
+
+邮箱仅允许数字 QQ 邮箱，密码 12–128 字符，验证码为六位字符串，昵称 1–24 字符。邮箱验证不授予学籍资格。avatar_path 为空时前端使用默认图。客户端不得持久化认证数据。账号接口沿用统一错误体，401 表示凭据无效或会话过期，403 表示来源或 CSRF 校验失败，422 表示字段或验证码无效，429 提供 Retry-After 建议等待秒数。详情见 [安全设计](SECURITY.md)。
 
 ## 后续业务接口约定
 
@@ -43,8 +60,6 @@ cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.
 | GET /teams、/teams/{id} | 公开列表只取可申请项，按发布时间倒序。category=competition / project / study，q 查标题、技能和任务。详情提供状态、版本和可用动作。 |
 | GET /teams/{id}/comments | 公开，置顶优先，分页根评论。root_id 查二级，含点赞计数。 |
 | GET /tools、/tools/{id} | 公开已核验项。category=development / contest / collaboration，q 查名称、用途、标签，featured=true 按推荐序。下架旧页无原链。 |
-| POST /auth/codes、/auth/register、/auth/password-resets | 分别提交 email 与 purpose、邮箱与验证码及密码昵称、邮箱与找回码及新密码。发信统一 202。 |
-| POST /auth/login、/auth/logout，GET /me，PATCH /me | 登录、撤销会话、恢复会话和 CSRF、修改昵称或 avatar_consent。GET /avatars/{key} 只提供净化的站内缓存或默认图。 |
 | POST /teams、PATCH /teams/{id} | 标题、类别、容量、技能、任务、时间、截止。返回固定编号和当前修订。后者仅队长，可改重要内容并触发后审。 |
 | GET /me/teams，POST /teams/{id}/close、/teams/{id}/reopen、/teams/{id}/transfer、/teams/{id}/dissolve | 我的队伍及状态。队长管理，转让指定目标成员，解散二次确认。 |
 | POST /teams/{id}/applications，GET /me/applications，POST /applications/{id}/withdraw | intro、skills、reason 各 1–1000 字，提交、查本人、撤回。 |

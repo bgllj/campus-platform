@@ -1,6 +1,6 @@
-# 计算机协会校园服务平台
+# 计算机协会
 
-面向校园的协会展示、站内组队协作和工具分享。当前基线 [PRD V0.4](PRD.md)，Q1–Q8 已确认。阶段 2 已完成，等待验收。
+面向校园的协会展示、站内组队协作和工具分享。当前基线 [PRD V0.4](PRD.md)，Q1–Q8 已确认。阶段 3 已完成，等待验收。
 
 ## 文档导航
 
@@ -9,19 +9,19 @@
 - [页面规范](docs/UI_DESIGN.md) · [部署计划](docs/DEPLOYMENT.md) · [开发与验收](docs/DEVELOPMENT.md)
 - [进度](docs/PROGRESS.md) · [待办](docs/TODO.md) · [变更](CHANGELOG.md) · [协作约定](AGENTS.md)
 
-## 运行阶段 2
+## 运行阶段 3
 
-开发检查页分别验证同源代理、后端版本与数据库就绪状态。本阶段实现 SQLx 迁移、连接池、审计、请求日志、统一错误与 [OpenAPI 契约](docs/openapi.json)。账号、业务页面、队伍和群聊尚未实现。实际测试与限制见 [阶段报告](docs/PROGRESS.md)。
+已支持数字 QQ 邮箱注册、登录、找回密码、个人资料和头像授权。根路径暂时展示登录页，公开协会首页在阶段 5 实现。系统检查移至 `/dev`。接口见 [OpenAPI 契约](docs/openapi.json)。实际测试与限制见 [阶段报告](docs/PROGRESS.md)。
 
 ### 环境
 
 - 安装 Git、Node.js 24 LTS（推荐 24.22.3，npm 11）、Rust stable（实测 1.101.0，使用 rustup 并启用 rustfmt 和 clippy）、Docker Engine 或使用 Linux 容器的 Docker Desktop、Compose v2。Windows 使用 PowerShell 7 及 MSVC C++ 构建工具。Linux 需 C 编译器和链接器。
-- 解压或进入项目根目录。以下命令在 PowerShell 7 和 Bash 使用相同形式。先确认终端和项目 .env 未设置其他环境的 DATABASE_URL，避免将本地迁移指向其他库。第一次运行会自动生成本机随机数据库口令，已有 .env 保持不变。无需输入生产密钥。
+- 解压或进入项目根目录。以下命令在 PowerShell 7 和 Bash 使用相同形式。先确认终端和项目 .env 未设置其他环境的 DATABASE_URL，避免将本地迁移指向其他库。第一次运行会生成本机随机数据库口令和认证密钥。已有 .env 只会补充缺失的 AUTH_SECRET，保留已有配置。无需输入生产密钥。
 
 ```powershell
 node scripts/init-env.mjs
 docker compose config --quiet
-docker compose up -d --wait db
+docker compose up -d --wait db mail
 node scripts/check-db.mjs
 cargo run --locked --manifest-path backend/Cargo.toml -- migrate
 cd frontend
@@ -39,8 +39,11 @@ cd ..
 | DB_POOL_MAX | 默认 5，允许 1–32。 |
 | DB_PORT、POSTGRES_PASSWORD | 默认端口 5433，口令由初始化脚本生成。仅调试版可用这组配置连接本地 campus_dev。 |
 | DATABASE_URL | 指向具体 PostgreSQL 数据库，优先于本地组合。常规开发留空时须省略整行。Release 版的 serve 和 migrate 必须由进程环境注入。 |
+| AUTH_SECRET | 初始化脚本生成独立随机密钥，32 字节编码为 64 位十六进制。已有配置若含空值，须改为有效随机密钥。 |
+| PUBLIC_ORIGIN | 默认 http://127.0.0.1:5173 ，须与浏览器来源一致，末尾不带斜杠。 |
+| QQ_AVATAR_ENABLED | 默认 false，使用站内默认图。设置 true 并经用户明确同意后，服务端才会请求 QQ。真实接入前确认服务条款和隐私告知。 |
 
-调试版读取项目根目录 .env，进程同名变量优先。Release 版忽略 .env。已有阶段 1 配置可沿用默认值。
+调试版读取项目根目录 .env，进程同名变量优先。邮件固定投到本机 1025 端口的 Mailpit，只用虚构数据。Release 忽略 .env，启动另需 HTTPS 来源、独立密钥和 SMTP 凭据，见[部署说明](docs/DEPLOYMENT.md)。
 
 ### 浏览器验收
 
@@ -58,13 +61,20 @@ cd frontend
 npm run dev
 ```
 
-1. 浏览器访问 http://127.0.0.1:5173/ ，确认“前后端已连通”、版本和“数据库已就绪”。打开“查看 OpenAPI 文档”应能看到四条 GET 路径。
+1. 访问 http://127.0.0.1:5173/ ，点击“注册账号”，填写虚构的数字 QQ 邮箱。打开 http://127.0.0.1:8025/ 收取本地测试验证码。用 6 位验证码、昵称和 12 至 128 位密码完成注册。
+2. 登录并刷新页面，确认昵称和邮箱验证状态。编辑昵称，开关头像授权并保存。调试环境默认不外呼 QQ，无法获取时显示默认图。
+3. 在另一浏览器或隐私窗口找回密码。同邮箱跨用途发送须间隔 60 秒。密码重置后原窗口刷新应回到登录页，旧密码失效，新密码可登录。退出后访问 /me 应回到登录页。
+4. 从“服务状态”进入 /dev，确认后端版本和数据库就绪。打开“查看 OpenAPI 文档”应看到 11 条路径、12 个操作。
+
+### 本地故障演练
+
+1. 保持两个开发服务运行，打开 /dev。
 2. 只在独占的本地开发环境，从根目录运行 `docker compose stop db` 并点击“重新检查”。版本仍可见，就绪检查提示失败，复制请求编号可在后端 JSON 日志定位该请求。访问 `/api/v1/health/live` 仍返回 200，`/api/v1/health/ready` 返回 503。
 3. 执行 `docker compose up -d --wait db` 后重试，应恢复就绪。停止后端再重试，应提示连接失败。使用 Ctrl+C 结束开发服务，停止数据库会保留数据卷。
 
 ### 本地质量检查
 
-保持已迁移的本地数据库运行，先停止手动启动的前后端，确保 3100 和 5173 端口空闲。Playwright 自动启动两端。首次执行需安装 Chromium，已有兼容浏览器可设置 CHROMIUM_PATH 指向其可执行文件。
+保持本地数据库和 Mailpit 运行，先停止手动启动的前后端，确保 3100 和 5173 端口空闲。Playwright 自动启动两端。首次执行需安装 Chromium，已有兼容浏览器可设置 CHROMIUM_PATH 指向其可执行文件。
 
 ```powershell
 cd frontend
@@ -85,6 +95,8 @@ cd ..
 node scripts/test-db.mjs
 ```
 
+浏览器测试脚本通过 Compose 创建随机命名的临时库，迁移后运行 Chromium，结束时只清理本次创建的库。验证码发到本机 Mailpit，强制禁用 QQ 外呼。测试包含真实 60 秒冷却时间。完全退出后可用 `docker compose stop db mail` 停止开发服务并保留数据库卷。
+
 `node scripts/test-db.mjs` 只指向回环地址上的本地开发 PostgreSQL。SQLx 在 postgres 库登记测试元数据并按用例创建临时数据库，需要开发角色有建库权限。普通 cargo test 不开启 db-tests。不要把测试指向业务库。
 
 后端依赖另用 cargo-audit 检查 Cargo.lock，CI 固定工具包及校验值。GitHub Actions 在 Ubuntu 与 Windows 执行构建和单元检查，在 Ubuntu 额外执行 PostgreSQL、RustSec 与浏览器验证。工作流未包含生产发布。
@@ -97,6 +109,7 @@ node scripts/test-db.mjs
 | 组件 | shadcn-vue 官方 new-york-v4 Button 源码及 MIT 许可在 src/components/ui/button。使用 Reka UI 原语、CVA 变体、clsx 与 tailwind-merge 类名合并、@lucide/vue 图标。 |
 | 验证 | Vitest 5.1.2、Vue 原生挂载与 jsdom 检查组件，Playwright 1.66.1 验证浏览器代理。移除带风险的间接依赖来源，保留组件回归用例。 |
 | 后端 | Axum 0.8.9 启用 ws 特性，Tokio 1.55.0、Serde 1.0.230、tracing 0.1.45、utoipa 6.0.0。SQLx 0.9.1 用于 PostgreSQL 连接池、迁移与实库测试，最低 Rust 1.94。uuid 生成请求编号，dotenvy 读取调试配置，serde_json 导出契约，tower 用于路由测试。 |
+| 认证 | Argon2 0.6 哈希密码，ring 提供随机数、摘要和 HMAC，hex 编解码，unicode-normalization 规范化昵称。lettre 0.11 提供 SMTP，调试使用 Mailpit。reqwest 0.13、rustls 和 image 0.25 负责 HTTPS 拉取和受限图片解码重编码。 |
 | 数据库 | postgres:17-alpine 限定主版本，实测 17.12。开发使用本地命名卷。生产镜像摘要和数据库角色分离在交付阶段验证。 |
 
 npm 与 Cargo 分别提交 package-lock.json、Cargo.lock。变更前核对最低运行时、peer 依赖和安全公告，变更后运行完整检查。

@@ -28,7 +28,7 @@ jobs:
         working-directory: frontend
       - run: npm audit --audit-level=moderate
         working-directory: frontend
-      - run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo fmt --check && cargo clippy --locked --all-targets --all-features -- -D warnings
         working-directory: backend
       - run: cargo test --locked --all-targets && cargo build --release --locked
         working-directory: backend
@@ -47,6 +47,8 @@ jobs:
           docker compose config --quiet
           docker compose up -d --wait db
           node scripts/check-db.mjs
+          cargo run --locked --manifest-path backend/Cargo.toml -- migrate
+          node scripts/test-db.mjs
       - name: Check the development proxy in Chromium
         if: runner.os == 'Linux'
         working-directory: frontend

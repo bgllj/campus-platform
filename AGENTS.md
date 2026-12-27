@@ -6,5 +6,5 @@
 - 招募先公开后审，重要修改原编号复审。工具先审后发布。缺额按总容量和有效成员计算。申请批准、成员和通知原子提交。停招不解散。一个队伍一个房间，撤权覆盖所有连接、历史和推送。管理员按案件访问最小证据。
 - 单仓库模块化单体。frontend 用 Vue 3 script setup、严格 TypeScript、Vite、Router、Pinia、Tailwind CSS 和 shadcn-vue。backend 用 Rust、Axum、Tokio、SQLx、Serde、tracing、utoipa。PostgreSQL 和 SQLx Migrations 管理数据。单实例 Axum WebSocket，无 Redis、消息队列。部署与 CI 分离。
 - HTTP /api/v1，实时协议见 docs/WEBSOCKET.md。服务端负责权限、时间、输入、状态与并发。安全 Rust，错误传播，避免阻塞。前端区分加载、空、失败及权限状态，优先移动端。禁止日志泄密和伪造测试结果。
-- 开发、测试、构建命令见 README.md。每阶段按 docs/DEVELOPMENT.md 执行相关检查，更新 PROGRESS、TODO、CHANGELOG 和受影响设计，重大选择写 DECISIONS。汇报改动、迁移、验证与遗留风险。
+- 根目录先运行 `node scripts/init-env.mjs`、`docker compose up -d --wait db`、`node scripts/check-db.mjs`。frontend 执行 npm ci、npm run dev、npm run lint、npm run format:check、npm test、npm run build、npm run test:e2e。backend 执行 cargo run --locked、cargo fmt --check、cargo clippy --locked --all-targets -- -D warnings、cargo test --locked --all-targets、cargo build --release --locked。具体顺序见 README.md。每阶段按 docs/DEVELOPMENT.md 执行相关检查，更新 PROGRESS、TODO、CHANGELOG 和受影响设计，重大选择写 DECISIONS。汇报改动、迁移、验证与遗留风险。
 - 使用 Conventional Commits，保留用户修改。禁止提交秘密、构建产物和未经授权数据。不得重写已应用迁移、强推或改共享历史。生产操作、付费、域名及不可逆变更单独授权。

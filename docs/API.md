@@ -2,6 +2,14 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
+## 阶段 1 实际端点
+
+公开 GET /api/v1/version 只返回构建版本。HTTP 200 示例见下，版本来自 Cargo.toml。该端点不做数据库探活。启动后的未知路径和错误方法由 Axum 返回 404、405。统一业务错误体和对外 OpenAPI 产物在阶段 2 实现。下文均为目标契约。
+
+```json
+{"data":{"version":"0.1.0"}}
+```
+
 ## 通用约定
 
 - 单条返回 data，列表 data 数组加 meta（page、page_size、has_more、as_of）。默认 1 页、每页 12，上限 50。最新优先，同值按 ID 稳定排序。q 最多 64 字，大小写不敏感的字面子串，category 与之取交集。聊天和通知用游标。时间 ISO 8601 UTC，输入带时区。公开 ID 为不透明字符串。

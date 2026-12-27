@@ -1,14 +1,22 @@
 # PostgreSQL 实体关系与状态
 
-## 阶段 3 已应用迁移
+## 阶段 5 已应用迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共有审计、用户、验证码、会话和头像缓存五张应用表，没有队伍或学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共有审计、用户、验证码、会话、头像缓存、协会资料、活动和报名八张应用表，没有队伍或学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
 | [0001](../backend/migrations/0001_audit_events.up.sql) | 主键 id 为 bigint identity。request_id 为 UUID，actor_id、resource_id 为正 bigint。可空的 resource_version、case_id 有值时也须为正。action、resource_type、reason_code 为受格式与长度限制的文本代码。created_at 由数据库写入 timestamptz。 | 触发器拒绝 UPDATE、DELETE、TRUNCATE。[回退脚本](../backend/migrations/0001_audit_events.down.sql) 在独占锁内确认表为空，否则失败并保留记录。 |
 | [0002](../backend/migrations/0002_audit_lookup.up.sql) | 为资源历史建立 (resource_type, resource_id, created_at DESC, id DESC) 索引，另建 request_id 索引。 | [回退脚本](../backend/migrations/0002_audit_lookup.down.sql) 只移除这两个索引。 |
 | [0003](../backend/migrations/0003_identity.up.sql) | 新增 users、verification_codes、sessions、avatar_cache 及约束、唯一键和过期索引。 | [回退脚本](../backend/migrations/0003_identity.down.sql) 仅限空库，有账号或验证码时拒绝回退。 |
+| [0004](../backend/migrations/0004_club.up.sql) | club_profile 单例、activities、activity_registrations。活动公开 UUID、版本、方式和时间约束，每人每活动一份。 | [回退脚本](../backend/migrations/0004_club.down.sql) 独占检查，有活动或资料已更新时禁止回退。 |
+
+### 协会与报名关系
+
+- club_profile 只有 id=1 一行，协会名称固定。users 1 对多 activity_registrations，activities 1 对多 activity_registrations。报名记录包含提交时昵称、按题序排列的 JSONB 数组、提交时间与两个外键，唯一键为 (activity_id,user_id)。导出索引为 (activity_id,id)。
+- 草稿 ⇄ 已发布，原 UUID 保留。仅已发布活动对外可见。无需报名固定为 none，其余按数据库时钟从 upcoming 进入 open 再进入 closed。撤回不删除报名。已有提交时，题目、方式和活动结束时间不可更改，调整报名窗口仍须早于或等于活动结束。
+- 未报名 → 已提交 → 到期不可读 → 物理清理。写时依次复核并锁定账号、会话、活动，检查版本和同意，再在插入语句中复核时间并用唯一约束防重。首次报名与 locked 标志同事务提交。到期依据活动结束时间加 90 天。每 300 秒最多清理 500 条，清理后不解锁。
+- 导出在同一事务锁活动、确定最大报名编号、写审计并提交。按主键逐批读取，不包含此后新报名。若清理或数据库中断使后续批次缺失，下载可能失败。
 
 ### 身份数据的实际关系
 
@@ -20,11 +28,11 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共�
 
 审计由业务事务传入管理员身份和结构化操作，写入失败须回滚整个事务。当前 actor_id 与 case_id 只受数值约束，管理业务落地时按案件和账号验证引用并保留历史编号。多类型资源由所属领域在事务中验证。
 
-就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析五张应用表。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
+就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析八张应用表。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
 
-## V0.4 业务逻辑设计
+## V0.5 业务逻辑设计
 
-下列业务实体按阶段落地。统一 bigint identity 主键，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。所有实体记录 created_at，可变对象另有 updated_at、递增 version。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
+下列业务实体按阶段落地。统一 bigint identity 主键，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。时间戳及版本字段以对应迁移为准。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
 
 ## 关系与表
 
@@ -33,7 +41,8 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共�
 | users | email_key、password_hash、verified_at、nickname、role、status、avatar_consent_at? | 数字 QQ 邮箱规范值唯一。member / admin，active / banned。注册验证成功才建用户。 |
 | verification_codes | email_key、purpose、code_mac、expires_at、attempts、consumed_at? | register / reset 隔离，每邮箱用途只一条未作废记录。按到期清理。 |
 | sessions、avatar_cache | 前者多对一用户，token_digest、expires_at、revoked_at?、last_seen_at。后者按用户唯一，opaque_key、expires_at、受限图像数据 | 摘要和图片键分别唯一。撤回同意清除缓存。 |
-| club_profile、activities | 单例协会名、介绍、方向、步骤、招新、官方渠道。活动标题、地点、条件、starts_at、ends_at、signup_start、signup_end、signup_url?、signup_note?、team_keyword?、recap?、published | 活动起早于止，报名开始早于截止且截止不晚于活动结束。缺地址需说明。已发布按开始时间索引。 |
+| club_profile、activities | 协会资料、状态、官方渠道和版本。活动包含介绍、起止、地点、条件、报名模式与窗口、链接、题目、组队关键词、回顾、发布及锁定标记、版本。 | 开始早于结束。外链与表单互斥。已发布活动按开始时间索引。 |
+| activity_registrations | activity_id、user_id、nickname、answers、submitted_at | 唯一报名，按序导出。禁止替他人提交。 |
 | teams | captain_id、capacity、state、dissolved_at? | active / dissolved，总容量至少 2。提交时延迟约束触发器验证在任队长是活跃成员，活跃人数不超容量。 |
 | team_memberships | team_id、user_id、joined_at、join_seq、ended_at?、end_reason?、muted_until?、last_read_seq | 每次入队独立期间，未结束的 (team_id,user_id) 部分唯一。按用户查活跃队伍。队长角色由 teams 指向。 |
 | recruitments | team_id 唯一、creator_id、current_revision、published_at、closed_at?、removed_at? | 与队伍一对一。公开候选按发布时间和编号倒序。关闭与下架独立。 |

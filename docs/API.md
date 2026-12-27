@@ -2,17 +2,17 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 4 可用的系统接口
+## 阶段 5 可用的系统接口
 
-本阶段仅改契约版本，沿用阶段 3 的 11 条路径和 12 个操作。页面路由不会自动产生业务接口。
+当前契约共 19 条路径和 24 个操作。新增协会、活动、报名及 CSV 导出。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.4.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.5.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
-| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及审计表则返回 503。 |
+| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及八张应用表则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
 
 只有 ready 访问数据库。请求编号在失败响应体与响应头中一致。就绪失败示例为
@@ -44,6 +44,32 @@ cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.
 
 邮箱仅允许数字 QQ 邮箱，密码 12–128 字符，验证码为六位字符串，昵称 1–24 字符。邮箱验证不授予学籍资格。avatar_path 为空时前端使用默认图。客户端不得持久化认证数据。账号接口沿用统一错误体，401 表示凭据无效或会话过期，403 表示来源或 CSRF 校验失败，422 表示字段或验证码无效，429 提供 Retry-After 建议等待秒数。详情见 [安全设计](SECURITY.md)。
 
+## 阶段 5 协会与报名
+
+路径均加 /api/v1。活动 id 为公开 UUID。所有受保护写操作包括导出均验证会话、Origin 与 X-CSRF-Token。时间传带时区的 RFC 3339，响应以数据库为准。成功响应为 200，除 CSV 外使用 data 封装。
+
+| 方法与路径 | 输入与输出 |
+|---|---|
+| GET /club | 公开简介、方向、招新状态、步骤、通知渠道和可选 HTTPS 链接。 |
+| GET /activities | items、retrospective。最多 6 项近期活动，空时回退到最多 3 项含回顾的已结束活动。 |
+| GET /activities/{id} | id、activity、server_time、state。草稿 404。state 取 none、upcoming、open、closed。外链仅 open 返回，活动结束前不公开回顾。 |
+| GET /activities/{id}/registration | 登录用户的站内回执，仅返回 submitted_at，未提交或已过保存期限为 null。 |
+| POST /activities/{id}/registration | 按当前 version、consent 为 true 及题序提交 answers。返回本人提交时间。超时先查回执。 |
+| GET、PUT /admin/club | 管理员读取和整份更新资料，提交读取的 version。 |
+| GET、POST /admin/activities | 管理员按 page 从 1 起，每页 20 条含草稿，按编号倒序。创建传 version=0。管理对象含 id、activity、locked、registrations。 |
+| GET、PUT /admin/activities/{id} | 管理员读取及更新。提交最新版本和完整活动，published 控制发布或撤回。 |
+| POST /admin/activities/{id}/export | 管理员下载站内表单 CSV，含列名、UTF-8 BOM、CRLF，多选以顿号连接。按报名编号升序，含撤回发布前的有效报名。导出开始即记录审计，传输失败须重新下载。 |
+
+mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、kind、required、options。text 的选项为空数组，single 和 multiple 设 2–8 个互异选项。简答至多 300 字。external 必填已核验的 signup_url，其他方式传空串。非表单模式 questions 传空数组，none 的报名起止均为 null。完整字段见 [OpenAPI](openapi.json)。
+
+以下示例依次提交单选、多选和一道留空的选填题。
+
+```json
+{"version":1,"consent":true,"answers":[["刚入门"],["前端","后端"],[]]}
+```
+
+401 重新登录，403 检查角色或安全校验，404 检查活动可见性。409 涵盖版本冲突、结构锁定、重复、关闭或导出过期，应刷新活动与本人回执。422 需纠正输入，429 等待当前导出完成。故障不自动重放写操作。
+
 ## 后续业务接口约定
 
 以下为产品目标，按模块逐阶段实现。
@@ -58,7 +84,6 @@ cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.
 
 | 方法及路径 | 输入、输出与授权 |
 |---|---|
-| GET /club、/activities | 公开资料、近期或回顾。活动含报名起止和状态，仅窗口内返回核验链接。 |
 | GET /teams、/teams/{id} | 公开列表只取可申请项，按发布时间倒序。category=competition / project / study，q 查标题、技能和任务。详情提供状态、版本和可用动作。 |
 | GET /teams/{id}/comments | 公开，置顶优先，分页根评论。root_id 查二级，含点赞计数。 |
 | GET /tools、/tools/{id} | 公开已核验项。category=development / contest / collaboration，q 查名称、用途、标签，featured=true 按推荐序。下架旧页无原链。 |
@@ -75,13 +100,12 @@ cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.
 | POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | 名称、原始链接、体验。本人查看进度、退回后重提。 |
 | POST /reports、GET /me/reports | kind 为 tool / recruitment / comment / message / user / other。目标、所见版本和说明，按可见性冻结必要证据。仅返回本人进度和处置摘要。 |
 
-## 管理端
+## 后续管理端
 
 以下路径另加 /admin，限管理员。各队列 GET 列表和 GET /{id} 详情，按状态、提交时间分页。正文和证据按职责隔离。管理决定须鉴权、校验版本和理由，写同事务审计。
 
 | 路径与操作 | 约束 |
 |---|---|
-| GET、PUT /club，GET、POST /activities，GET、PUT /activities/{id} | 资料、活动、回顾，校验起止、链接和兜底渠道。 |
 | /recruitments、/tool-submissions，POST /recruitments/{id}/reviews、/tool-submissions/{id}/reviews | 招募按修订批准或下架，工具按轮次通过或退回。拒绝自审和过时决定。 |
 | /tools，PUT /tools/{id} | 核验、换链、推荐位、上下架，规范网址唯一。 |
 | /reports，POST /reports/{id}/assign、/reports/{id}/evidence-access、/reports/{id}/resolution | 指派、按案访问与结案。证据不进入普通详情。旧版本需重新核实。 |

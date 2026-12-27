@@ -1,8 +1,9 @@
 # 计算机协会协作约定
 
-始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.4 为准。对外名称统一为“计算机协会”。当前阶段 4 已完成，验收后再进入阶段 5。
+始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.5 为准。对外名称统一为“计算机协会”。当前阶段 5 已完成，验收后再进入阶段 6。
 
 - 目标是了解协会、站内组队与协作、发现已核验工具。访客可读公开内容，写操作须登录。数字 QQ 邮箱验证独立于学籍，不收集证件。禁止泄漏邮箱、QQ 号码或头像源地址。
+- Q8 已扩展。后台每个活动可选站内表单、核验外链或无需报名。公开分享使用活动 UUID，站内报名须登录并同意用途。首份报名后锁定题目、方式和活动结束时间。管理员导出须审计且防公式注入，报名记录于活动结束 90 天后清理。禁止将答案写入日志或审计。以 backend/src/club、迁移 0004 和活动端到端回归为准。
 - 招募先公开后审，重要修改原编号复审。工具先审后发布。缺额按总容量和有效成员计算。申请批准、成员和通知原子提交。停招不解散。一个队伍一个房间，撤权覆盖所有连接、历史和推送。管理员按案件访问最小证据。
 - 单仓库模块化单体。frontend 用 Vue 3 script setup、严格 TypeScript、Vite、Router、Pinia、Tailwind CSS 和 shadcn-vue。backend 用 Rust、Axum、Tokio、SQLx、Serde、tracing、utoipa。PostgreSQL 和 SQLx Migrations 管理数据。单实例 Axum WebSocket，无 Redis、消息队列。部署与 CI 分离。
 - HTTP /api/v1，实时协议见 docs/WEBSOCKET.md。服务端负责权限、时间、输入、状态与并发。安全 Rust，错误传播，避免阻塞。前端区分加载、空、失败及权限状态，优先移动端。禁止日志泄密和伪造测试结果。

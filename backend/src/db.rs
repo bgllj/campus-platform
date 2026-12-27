@@ -55,6 +55,8 @@ pub async fn check_schema(pool: &PgPool) -> Result<(), ReadinessError> {
             "SELECT version, checksum, success AND to_regclass('audit_events') IS NOT NULL
          AND to_regclass('users') IS NOT NULL AND to_regclass('sessions') IS NOT NULL
          AND to_regclass('verification_codes') IS NOT NULL AND to_regclass('avatar_cache') IS NOT NULL
+         AND to_regclass('club_profile') IS NOT NULL AND to_regclass('activities') IS NOT NULL
+         AND to_regclass('activity_registrations') IS NOT NULL
          FROM _sqlx_migrations ORDER BY version",
         )
         .fetch_all(pool),
@@ -80,6 +82,12 @@ pub async fn check_schema(pool: &PgPool) -> Result<(), ReadinessError> {
     Ok(())
 }
 
+/// Purge at most one batch. In-flight maintenance in other transactions is skipped.
+pub async fn purge_registrations(pool: &PgPool) -> Result<u64, sqlx::Error> {
+    let removed = sqlx::query("DELETE FROM activity_registrations WHERE id IN (SELECT r.id FROM activity_registrations r JOIN activities a ON a.id=r.activity_id WHERE a.locked AND a.ends_at + interval '90 days' <= now() LIMIT 500 FOR UPDATE OF r SKIP LOCKED)").execute(pool).await?;
+    Ok(removed.rows_affected())
+}
+
 /// Bound periodic housekeeping to small batches. Expiry is enforced on every read.
 pub async fn maintain(pool: PgPool) {
     let mut timer = tokio::time::interval(Duration::from_secs(300));
@@ -87,6 +95,9 @@ pub async fn maintain(pool: PgPool) {
     timer.tick().await;
     loop {
         timer.tick().await;
+        if purge_registrations(&pool).await.is_err() {
+            tracing::warn!("registration cleanup deferred");
+        }
         for statement in [
             "DELETE FROM verification_codes WHERE (email_key,purpose) IN (SELECT email_key,purpose FROM verification_codes WHERE expires_at<now() LIMIT 500 FOR UPDATE SKIP LOCKED)",
             "DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at<now() OR revoked_at IS NOT NULL OR last_seen_at<now()-interval '30 minutes' LIMIT 500 FOR UPDATE SKIP LOCKED)",

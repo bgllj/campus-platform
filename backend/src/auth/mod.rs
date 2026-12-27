@@ -3,6 +3,7 @@ mod codes;
 mod credentials;
 mod mail;
 mod sessions;
+pub(crate) use sessions::authenticate;
 mod throttle;
 
 use crate::{config::Config, error::ApiError};
@@ -94,21 +95,24 @@ fn validate_origin(origin: &str, dev: bool) -> std::result::Result<(), &'static 
     Ok(())
 }
 
-struct Service {
-    pool: PgPool,
+pub(crate) struct Service {
+    pub(crate) pool: PgPool,
     settings: Settings,
     limits: throttle::Limits,
     hashing: Arc<Semaphore>,
     sending: Arc<Semaphore>,
     fetching: Arc<Semaphore>,
 }
-type Auth = Arc<Service>;
+pub(crate) type Auth = Arc<Service>;
 
 #[derive(Clone, Copy)]
 struct Client(IpAddr);
 
 async fn boundary(State(auth): State<Auth>, mut req: Request, next: Next) -> Result<Response> {
-    if matches!(*req.method(), Method::POST | Method::PATCH) {
+    if matches!(
+        *req.method(),
+        Method::POST | Method::PATCH | Method::PUT | Method::DELETE
+    ) {
         let mut origins = req.headers().get_all(header::ORIGIN).iter();
         if origins.next().map(|v| v.as_bytes()) != Some(auth.settings.origin.as_bytes())
             || origins.next().is_some()
@@ -147,6 +151,7 @@ pub(crate) fn routes(pool: PgPool, settings: Settings) -> Router {
         .route("/api/v1/auth/logout", post(sessions::logout))
         .route("/api/v1/me", get(sessions::me).patch(sessions::edit))
         .route("/api/v1/avatars/{key}", get(avatar::image))
+        .merge(crate::club::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), boundary))
         .with_state(state)
 }

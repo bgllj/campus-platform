@@ -11,7 +11,8 @@ export class ApiFailure extends Error {
 }
 
 type RequestOptions = { signal?: AbortSignal } & (
-  { method?: 'GET' } | { method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body: object; csrf?: string }
+  | { method?: 'GET' }
+  | { method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body: object; csrf?: string; csv?: boolean }
 )
 
 // Only accept same-origin, versioned endpoints. Never forward a write on redirect.
@@ -22,7 +23,8 @@ export async function readData(
   const url = new URL(path, 'https://local.invalid')
   if (!path.startsWith('/api/v1/') || !url.pathname.startsWith('/api/v1/') || url.hash)
     throw new ApiFailure(400)
-  const timeout = AbortSignal.timeout(path.includes('/health/') ? 5000 : 15000)
+  const csv = 'csv' in options && options.csv
+  const timeout = AbortSignal.timeout(csv ? 120000 : path.includes('/health/') ? 5000 : 15000)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   try {
     const response = await fetch(path, {
@@ -41,6 +43,11 @@ export async function readData(
     })
     const id = response.headers.get('X-Request-ID')
     if (!response.ok) throw new ApiFailure(response.status, id)
+    if (csv) {
+      if (!response.headers.get('content-type')?.startsWith('text/csv'))
+        throw new ApiFailure(502, id)
+      return await response.blob()
+    }
     if (response.status === 204) return
     const text = await response.text()
     if (!text && [201, 202].includes(response.status)) return

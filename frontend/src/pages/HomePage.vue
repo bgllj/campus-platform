@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ArrowRight, ArrowUpRight, X } from '@lucide/vue'
+import { ArrowRight, ArrowUpRight, ArrowDown } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { directories } from '@/lib/sections'
 import terminal from '@/assets/terminal.svg'
-const info = ref<HTMLDialogElement>()
+import { useResource, safeLink, type Club } from '@/lib/club'
+import ActivityFeed from '@/components/ActivityFeed.vue'
+import StatePanel from '@/components/ui/StatePanel.vue'
+const info = ref<HTMLElement>()
+const { data: club, error, load } = useResource<Club>('/api/v1/club')
+function join() {
+  info.value?.focus({ preventScroll: true })
+  info.value?.scrollIntoView({ block: 'center' })
+}
 </script>
 <template>
   <section class="paper-grid intro" aria-labelledby="club">
@@ -12,14 +20,17 @@ const info = ref<HTMLDialogElement>()
       <div class="pitch">
         <div class="hello" lang="en"><span aria-hidden="true">&gt;</span> Hello, World!</div>
         <h1 id="club">计算机协会<span aria-hidden="true"></span></h1>
-        <p>和同学一起学编程、做项目、组队参赛。<br />从第一行代码开始，找到并肩探索的伙伴。</p>
-        <Button size="lg" aria-haspopup="dialog" @click="info?.showModal()"
-          >加入协会<ArrowUpRight aria-hidden="true"
-        /></Button>
+        <p class="wrap-anywhere whitespace-pre-line">
+          {{ club?.directions || '编程学习 · 项目开发 · 组队参赛' }}<br />{{
+            club?.intro || (error ? '协会资料暂时无法加载。' : '正在加载协会资料…')
+          }}
+        </p>
+        <Button size="lg" @click="join">加入协会<ArrowDown aria-hidden="true" /></Button>
       </div>
       <img class="terminal" :src="terminal" alt="" width="580" height="440" fetchpriority="high" />
     </div>
   </section>
+  <ActivityFeed :channel="club?.channel" />
   <section aria-label="探索入口" class="wrap destinations">
     <RouterLink v-for="item in directories" :key="item.to" :to="item.to" class="destination">
       <img :src="item.art" alt="" width="154" height="120" />
@@ -30,23 +41,36 @@ const info = ref<HTMLDialogElement>()
       <ArrowRight class="arrow" aria-hidden="true" />
     </RouterLink>
   </section>
-  <dialog
+  <section
+    id="join"
     ref="info"
+    class="wrap sheet join wrap-anywhere"
+    tabindex="-1"
     aria-labelledby="join-title"
-    aria-describedby="join-text"
-    class="join sheet shadow-dialog"
   >
-    <div class="mb-4 flex items-center justify-between">
-      <h2 id="join-title">加入协会</h2>
-      <Button variant="ghost" size="icon" aria-label="关闭入会说明" @click="info?.close()"
-        ><X aria-hidden="true"
-      /></Button>
-    </div>
-    <p id="join-text">入会流程和官方通知渠道尚未公布，请稍后回到首页查看。</p>
-    <p class="mt-3 text-sm text-muted">
-      网站账号和协会会员身份相互独立。请勿在这里提交学号或身份证号。
-    </p>
-  </dialog>
+    <h2 id="join-title" class="mb-3">{{ club?.recruiting ? '加入协会' : '了解下次招新' }}</h2>
+    <StatePanel
+      v-if="error"
+      kind="error"
+      title="协会资料加载失败"
+      :description="error"
+      :retry="load"
+    />
+    <template v-else-if="club">
+      <p class="whitespace-pre-line">{{ club.steps }}</p>
+      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span class="font-semibold">{{ club.channel }}</span>
+        <Button v-if="safeLink(club.channel_url)" as-child variant="outline"
+          ><a :href="safeLink(club.channel_url)" target="_blank" rel="noopener noreferrer"
+            >查看官方通知<ArrowUpRight aria-hidden="true" /></a
+        ></Button>
+      </div>
+      <p class="mt-3 text-sm text-muted">
+        网站账号和协会会员身份相互独立。请勿提交学号或身份证号。
+      </p>
+    </template>
+    <p v-else role="status">正在加载入会说明…</p>
+  </section>
 </template>
 <style scoped>
 .intro {
@@ -57,7 +81,7 @@ const info = ref<HTMLDialogElement>()
   align-items: center;
   grid-template-columns: 1fr 1fr;
   gap: 24px;
-  padding-block: clamp(36px, 4.2vw, 64px);
+  padding-block: clamp(26px, 3vw, 48px);
 }
 .hello {
   display: flex;
@@ -96,7 +120,7 @@ const info = ref<HTMLDialogElement>()
 .terminal {
   width: 100%;
   height: auto;
-  max-width: 560px;
+  max-width: 476px;
   justify-self: end;
 }
 .destinations {
@@ -145,13 +169,12 @@ const info = ref<HTMLDialogElement>()
   transform: translateX(4px);
 }
 .join {
-  margin: auto;
-  padding: 24px 28px 32px;
-  color: var(--color-ink);
-  width: min(calc(100% - 32px), 440px);
+  padding: clamp(20px, 3vw, 36px);
+  margin-bottom: 40px;
+  border-left: 5px solid var(--color-primary);
 }
-.join::backdrop {
-  background: #17262070;
+.pitch {
+  min-width: 0;
 }
 @media (max-width: 1023px) {
   .lead {
@@ -202,7 +225,7 @@ const info = ref<HTMLDialogElement>()
     font-size: 17px;
   }
   .terminal {
-    width: min(80%, 304px);
+    width: min(72%, 260px);
   }
   .destinations {
     grid-template-columns: 1fr;

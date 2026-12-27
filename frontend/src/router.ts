@@ -14,6 +14,18 @@ export const router = createRouter({
       component: () => import('./pages/HomePage.vue'),
       meta: { title: '首页' },
     },
+    {
+      path: '/activities/:id([a-fA-F0-9-]{36})',
+      name: 'activity',
+      component: () => import('./pages/ActivityPage.vue'),
+      meta: { title: '活动详情' },
+    },
+    {
+      path: '/admin/club',
+      name: 'admin-club',
+      component: () => import('./pages/ClubAdmin.vue'),
+      meta: { title: '协会管理', member: true, admin: true },
+    },
     { path: '/teams', name: 'teams', component: section, meta: { title: '找队友' } },
     { path: '/tools', name: 'tools', component: section, meta: { title: '找工具' } },
     {

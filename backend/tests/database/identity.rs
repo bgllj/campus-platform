@@ -57,6 +57,20 @@ async fn call(
     } else {
         "POST"
     };
+    request_as(app, method, path, body, cookie, csrf).await
+}
+
+#[path = "activities.rs"]
+mod activities;
+
+async fn request_as(
+    app: &Router,
+    method: &str,
+    path: &str,
+    body: Value,
+    cookie: &str,
+    csrf: &str,
+) -> Result<Reply, Box<dyn std::error::Error>> {
     let request = Request::builder()
         .method(method)
         .uri(format!("/api/v1{path}"))

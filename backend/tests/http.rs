@@ -23,7 +23,7 @@ async fn offline_app() -> Result<axum::Router, Box<dyn Error>> {
 }
 
 async fn body(response: Response) -> Result<Value, Box<dyn Error>> {
-    let bytes = to_bytes(response.into_body(), 64 * 1024).await?;
+    let bytes = to_bytes(response.into_body(), 160 * 1024).await?;
     Ok(serde_json::from_slice(&bytes)?)
 }
 
@@ -113,7 +113,7 @@ async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
         for (method, op) in operations.as_object().ok_or("missing operation")? {
             let req = Request::builder()
                 .method(method.to_ascii_uppercase().as_str())
-                .uri(path.replace("{key}", "invalid"))
+                .uri(path.replace("{key}", "invalid").replace("{id}", "invalid"))
                 .body(Body::empty())?;
             let response = app.clone().oneshot(req).await?;
             let code = response.status().as_u16().to_string();

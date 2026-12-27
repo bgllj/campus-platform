@@ -1,6 +1,7 @@
 pub mod access;
 pub mod audit;
 pub mod auth;
+mod club;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -85,6 +86,7 @@ impl utoipa::Modify for Metadata {
         // Cargo doesn't declare a distribution licence for this private application.
         document.info.license = None;
         document.merge(auth::AuthDoc::openapi());
+        document.merge(club::ClubDoc::openapi());
         use utoipa::openapi::{
             Ref, RefOr,
             content::Content,
@@ -104,9 +106,14 @@ impl utoipa::Modify for Metadata {
                 ))),
             );
         for item in document.paths.paths.values_mut() {
-            for op in [&mut item.get, &mut item.post, &mut item.patch]
-                .into_iter()
-                .flatten()
+            for op in [
+                &mut item.get,
+                &mut item.post,
+                &mut item.patch,
+                &mut item.put,
+            ]
+            .into_iter()
+            .flatten()
             {
                 let mut error = |code: &str, description: &str| {
                     op.responses
@@ -121,6 +128,9 @@ impl utoipa::Modify for Metadata {
                             RefOr::T(response)
                         });
                 };
+                if op.parameters.is_some() {
+                    error("400", "请求参数错误");
+                }
                 if op.request_body.is_some() {
                     error("400", "请求格式错误");
                     error("413", "请求内容过大");
@@ -158,7 +168,7 @@ impl utoipa::Modify for Metadata {
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "计算机协会", description = "公开系统端点与账号服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
+    info(title = "计算机协会", description = "系统端点、账号、协会、活动与报名服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
     modifiers(&Metadata),
     paths(version, live, ready, spec),
     components(schemas(

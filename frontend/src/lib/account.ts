@@ -62,7 +62,12 @@ const destinations = new Set([
   '/dev',
 ])
 export function returnPath(value: unknown) {
-  return typeof value === 'string' && destinations.has(value) ? value : '/me'
+  return typeof value === 'string' &&
+    (destinations.has(value) ||
+      value === '/admin/club' ||
+      /^\/activities\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value))
+    ? value
+    : '/me'
 }
 
 export const useAccount = defineStore('account', () => {

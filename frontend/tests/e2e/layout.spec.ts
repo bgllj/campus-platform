@@ -45,7 +45,7 @@ for (const width of [320, 375, 390, 640, 768, 1024, 1440]) {
   })
 }
 
-test('键盘跳转、入会对话框焦点与减弱动效', async ({ page }) => {
+test('键盘跳转、入会说明焦点与减弱动效', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const join = page.getByRole('button', { name: '加入协会' })
@@ -58,11 +58,8 @@ test('键盘跳转、入会对话框焦点与减弱动效', async ({ page }) => 
   await expect(join).toBeFocused()
   expect(await join.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog', { name: '加入协会' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '关闭入会说明' })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(join).toBeFocused()
+  await expect(page.locator('#join')).toBeFocused()
+  await expect(page.locator('#join')).toBeInViewport()
 })
 
 test('匿名深链接经注册、找回路径保留站内回跳，未知地址可恢复', async ({ page }) => {
@@ -129,10 +126,10 @@ test('表单错误与输入框关联并移动焦点', async ({ page }) => {
   await expect(page.locator('#password')).toBeFocused()
   await expect(page.locator('#password')).toHaveAccessibleDescription(/密码长度/)
 })
-test('公开布局、弹窗和账号表单通过 axe WCAG AA 自动规则', async ({ page }) => {
+test('公开布局、入会说明和账号表单通过 axe WCAG AA 自动规则', async ({ page }) => {
   test.setTimeout(120000)
-  for (const path of ['/', 'dialog', '/login', '/register', '/reset', '/teams', '/dev']) {
-    if (path === 'dialog') await page.getByRole('button', { name: '加入协会' }).click()
+  for (const path of ['/', 'join', '/login', '/register', '/reset', '/teams', '/dev']) {
+    if (path === 'join') await page.getByRole('button', { name: '加入协会' }).click()
     else {
       await page.goto(path)
       await expect(page.locator('h1')).toBeVisible()

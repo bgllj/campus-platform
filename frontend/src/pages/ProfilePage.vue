@@ -70,6 +70,9 @@ async function act(action: 'save' | 'logout') {
     <div>
       <h1>个人资料</h1>
       <p class="mt-3 text-muted">管理你的昵称与头像授权。</p>
+      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5"
+        ><RouterLink to="/admin/club">协会管理</RouterLink></Button
+      >
     </div>
     <form
       class="sheet grid min-w-0 gap-6 p-5 sm:p-8"

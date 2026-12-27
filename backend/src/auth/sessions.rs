@@ -126,12 +126,12 @@ pub(super) async fn login(
 pub struct SignedIn {
     pub actor: Actor,
     user: i64,
-    session: i64,
+    pub(crate) session: i64,
     csrf: String,
 }
 
 /// Shared server-side identity check. Protected writes must also check the CSRF header.
-pub(super) async fn authenticate(s: &Auth, headers: &HeaderMap, write: bool) -> Result<SignedIn> {
+pub(crate) async fn authenticate(s: &Auth, headers: &HeaderMap, write: bool) -> Result<SignedIn> {
     let raw = token(headers, &s.settings)?;
     let csrf_payload = format!("csrf:{raw}");
     if write {

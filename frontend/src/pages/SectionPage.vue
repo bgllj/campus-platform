@@ -20,6 +20,15 @@ const section = sections[String(route.name)]
       <img v-if="directory" :src="directory.art" alt="" width="100" height="78" />
       <h1>{{ route.meta.title }}</h1>
     </div>
+    <div
+      v-if="route.name === 'teams' && typeof route.query.q === 'string' && route.query.q"
+      class="mb-5 flex flex-wrap items-center gap-3 text-muted"
+    >
+      <span class="wrap-anywhere">备赛关键词 · {{ route.query.q.slice(0, 40) }}</span>
+      <RouterLink class="inline-flex min-h-11 items-center text-action underline" to="/teams"
+        >清空关键词</RouterLink
+      >
+    </div>
     <StatePanel
       class="sheet"
       :kind="section ? 'empty' : 'missing'"

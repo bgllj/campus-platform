@@ -1,0 +1,58 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: rustup toolchain install 1.101.0 --profile minimal --component rustfmt,clippy
+      - run: rustup override set 1.101.0
+      - run: node scripts/init-env.mjs
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint && npm run format:check && npm test && npm run build
+        working-directory: frontend
+      - run: npm audit --audit-level=moderate
+        working-directory: frontend
+      - run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+        working-directory: backend
+      - run: cargo test --locked --all-targets && cargo build --release --locked
+        working-directory: backend
+      - name: Audit locked Rust dependencies
+        if: runner.os == 'Linux'
+        working-directory: backend
+        run: |
+          archive="$RUNNER_TEMP/cargo-audit.tgz"
+          curl -fsSL 'https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz' -o "$archive"
+          echo "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0/cargo-audit" audit
+      - name: Test PostgreSQL via SQLx
+        if: runner.os == 'Linux'
+        run: |
+          docker compose config --quiet
+          docker compose up -d --wait db
+          node scripts/check-db.mjs
+      - name: Check the development proxy in Chromium
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Stop CI database
+        if: always() && runner.os == 'Linux'
+        run: docker compose stop db

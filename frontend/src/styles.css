@@ -1,0 +1,120 @@
+@import 'tailwindcss';
+@theme {
+  --color-primary: #1846ac;
+  --color-primary-foreground: white;
+  --color-ring: #1846ac;
+  --color-background: #f8fafc;
+  --color-accent: #edf2fa;
+  --color-accent-foreground: #14243b;
+  --color-secondary: #e5eefa;
+  --color-secondary-foreground: #14243b;
+  --color-destructive: #b42318;
+  --color-input: #cbd5e1;
+}
+body {
+  font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: #f8fafc;
+  color: #14243b;
+}
+.shell {
+  max-width: 980px;
+  margin: auto;
+  padding: 0 36px;
+}
+header {
+  padding: 26px 0;
+  border-bottom: 1px solid #d0dbe8;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #1846ac;
+  color: white;
+}
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 65px 0 44px;
+}
+.hero img {
+  width: 37%;
+  height: auto;
+}
+.eyebrow {
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+  color: #1846ac;
+}
+h1 {
+  font-size: clamp(2.25rem, 5vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.25;
+  margin: 12px 0 18px;
+  letter-spacing: -0.04em;
+}
+.description {
+  font-size: 17px;
+  color: #475569;
+  line-height: 1.8;
+}
+.panel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 22px;
+  background: white;
+  border: 1px solid #d0dbe8;
+  border-radius: 12px;
+  padding: 28px 32px;
+}
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 20px;
+}
+.panel p,
+footer {
+  font-size: 14px;
+  color: #475569;
+  margin-top: 10px;
+}
+footer {
+  padding: 12px 0 32px;
+}
+@media (max-width: 670px) {
+  .shell {
+    padding: 0 20px;
+  }
+  header {
+    padding: 20px 0;
+  }
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 38px 0 18px;
+    gap: 12px;
+  }
+  .hero img {
+    width: 195px;
+    align-self: center;
+  }
+  .description {
+    font-size: 16px;
+  }
+  .panel {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 22px;
+  }
+  footer {
+    font-size: 13px;
+  }
+}

@@ -3,6 +3,7 @@ export class ApiFailure extends Error {
   constructor(
     readonly status: number,
     requestId: string | null = null,
+    readonly code?: string,
   ) {
     super('API unavailable')
     if (requestId && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId))
@@ -10,9 +11,15 @@ export class ApiFailure extends Error {
   }
 }
 
-type RequestOptions = { signal?: AbortSignal } & (
+type RequestOptions = { signal?: AbortSignal; withMeta?: boolean } & (
   | { method?: 'GET' }
-  | { method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body: object; csrf?: string; csv?: boolean }
+  | {
+      method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+      body: object
+      csrf?: string
+      key?: string
+      csv?: boolean
+    }
 )
 
 // Only accept same-origin, versioned endpoints. Never forward a write on redirect.
@@ -36,13 +43,21 @@ export async function readData(
         method: options.method,
         headers: {
           'Content-Type': 'application/json',
+          ...(options.key && { 'Idempotency-Key': options.key }),
           ...(options.csrf && { 'X-CSRF-Token': options.csrf }),
         },
         body: JSON.stringify(options.body),
       }),
     })
     const id = response.headers.get('X-Request-ID')
-    if (!response.ok) throw new ApiFailure(response.status, id)
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null)
+      throw new ApiFailure(
+        response.status,
+        id,
+        typeof detail?.error?.code === 'string' ? detail.error.code : undefined,
+      )
+    }
     if (csv) {
       if (!response.headers.get('content-type')?.startsWith('text/csv'))
         throw new ApiFailure(502, id)
@@ -57,7 +72,8 @@ export async function readData(
     } catch {
       throw new ApiFailure(502, id)
     }
-    if (value && typeof value === 'object' && 'data' in value) return value.data
+    if (value && typeof value === 'object' && 'data' in value)
+      return options.withMeta ? value : value.data
     return undefined
   } catch (error) {
     if (signal.aborted) throw signal.reason

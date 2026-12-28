@@ -1,8 +1,8 @@
 # PostgreSQL 实体关系与状态
 
-## 阶段 5 已应用迁移
+## 阶段 6 已应用迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共有审计、用户、验证码、会话、头像缓存、协会资料、活动和报名八张应用表，没有队伍或学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 20 张应用表和 team_catalogue 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
@@ -10,6 +10,13 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共�
 | [0002](../backend/migrations/0002_audit_lookup.up.sql) | 为资源历史建立 (resource_type, resource_id, created_at DESC, id DESC) 索引，另建 request_id 索引。 | [回退脚本](../backend/migrations/0002_audit_lookup.down.sql) 只移除这两个索引。 |
 | [0003](../backend/migrations/0003_identity.up.sql) | 新增 users、verification_codes、sessions、avatar_cache 及约束、唯一键和过期索引。 | [回退脚本](../backend/migrations/0003_identity.down.sql) 仅限空库，有账号或验证码时拒绝回退。 |
 | [0004](../backend/migrations/0004_club.up.sql) | club_profile 单例、activities、activity_registrations。活动公开 UUID、版本、方式和时间约束，每人每活动一份。 | [回退脚本](../backend/migrations/0004_club.down.sql) 独占检查，有活动或资料已更新时禁止回退。 |
+| [0005](../backend/migrations/0005_teams.up.sql) | 队伍、专属房间、成员期间、招募、修订、审核、申请、通知、评论、点赞、举报和幂等键。 | [回退脚本](../backend/migrations/0005_teams.down.sql) 在回退前检查队伍和请求键，有数据则拒绝。 |
+
+### 队伍与招募关系
+
+- teams.id 也是招募公开编号。teams、recruitments 与 chat_rooms 一对一。发布事务写入三者、首版修订和队长成员关系。延迟约束在提交时校验队长在队、人数上限和解散后无人留队。评论区通过 team_id 关联招募。
+- team_catalogue 统一投影当前修订、队长公开资料、有效人数、缺额和状态。队伍 version 保护编辑、审核、转让和开关等管理操作。成员变化锁同一父行，按实际人数复核容量。申请另有 version。成员期间使用随机 UUID，重新加入生成新值，旧移除或转让命令失效。
+- review_events 按修订留存决定及原因。reports 在本阶段仅绑定招募修订及可选的同队评论。处置时更新 outcome、resolved_at 和 resolved_by。通知在所属事务内插入，通知翻页用当前用户记录的时间和 UUID。到期清理批量终结申请并通知。幂等键 24 小时后分批清除，每次至多 500 条。
 
 ### 协会与报名关系
 
@@ -28,11 +35,11 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共�
 
 审计由业务事务传入管理员身份和结构化操作，写入失败须回滚整个事务。当前 actor_id 与 case_id 只受数值约束，管理业务落地时按案件和账号验证引用并保留历史编号。多类型资源由所属领域在事务中验证。
 
-就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析八张应用表。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
+就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析 20 张应用表及组队视图。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
 
 ## V0.5 业务逻辑设计
 
-下列业务实体按阶段落地。统一 bigint identity 主键，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。时间戳及版本字段以对应迁移为准。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
+下列业务实体按阶段落地。账号与审计使用 bigint，队伍和成员期间等使用 UUID，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。时间戳及版本字段以对应迁移为准。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
 
 ## 关系与表
 
@@ -43,18 +50,18 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共�
 | sessions、avatar_cache | 前者多对一用户，token_digest、expires_at、revoked_at?、last_seen_at。后者按用户唯一，opaque_key、expires_at、受限图像数据 | 摘要和图片键分别唯一。撤回同意清除缓存。 |
 | club_profile、activities | 协会资料、状态、官方渠道和版本。活动包含介绍、起止、地点、条件、报名模式与窗口、链接、题目、组队关键词、回顾、发布及锁定标记、版本。 | 开始早于结束。外链与表单互斥。已发布活动按开始时间索引。 |
 | activity_registrations | activity_id、user_id、nickname、answers、submitted_at | 唯一报名，按序导出。禁止替他人提交。 |
-| teams | captain_id、capacity、state、dissolved_at? | active / dissolved，总容量至少 2。提交时延迟约束触发器验证在任队长是活跃成员，活跃人数不超容量。 |
+| teams | captain_id、capacity、version、dissolved_at? | 以 dissolved_at 派生 active / dissolved，总容量 2–100。提交时延迟约束触发器验证在任队长是活跃成员，活跃人数不超容量。 |
 | team_memberships | team_id、user_id、joined_at、join_seq、ended_at?、end_reason?、muted_until?、last_read_seq | 每次入队独立期间，未结束的 (team_id,user_id) 部分唯一。按用户查活跃队伍。队长角色由 teams 指向。 |
 | recruitments | team_id 唯一、creator_id、current_revision、published_at、closed_at?、removed_at? | 与队伍一对一。公开候选按发布时间和编号倒序。关闭与下架独立。 |
-| recruitment_revisions | recruitment_id、revision、editor_id、title、category、skills、tasks、schedule、deadline、capacity_snapshot | (recruitment_id,revision) 唯一，重要修改生成新修订。容量执行值取 teams。 |
+| recruitment_revisions | team_id、revision、editor_id、title、category、skills、tasks、schedule、deadline、capacity_snapshot | (team_id,revision) 唯一，重要修改生成新修订。容量执行值取 teams。 |
 | applications | team_id、applicant_id、intro、skills、reason、state、decided_by?、decided_at?、membership_id? | 每人每队仅一条 pending，按队伍、状态、时间索引。录取与成员期间一对一，拒绝空正文。 |
 | comments、comment_likes | 评论属招募，author_id、root_id?、reply_to_id?、body、state、pinned_at?。点赞关联评论与用户 | 复合外键确保同招募，触发器限制 root 为一级，点赞二元唯一。按置顶和时间排序。 |
 | chat_rooms | team_id 唯一、last_seq、announcement?、archived_at? | 一队一群。锁房间分配递增序号。无独立群身份表。 |
 | chat_messages | room_id、seq、membership_id、client_id、body、quote_seq?、state | (room_id,seq) 唯一支持双向游标，(membership_id,client_id) 唯一去重。引用限定同房间、较早且可见。按时间分批清理。 |
-| notifications | user_id、kind、event_key、target_id、read_at? | 用户和事件键唯一，未读按用户和时间索引。只含提示及资源编号。 |
+| notifications | recipient_id、kind、team_id、read_at? | 由业务状态转换防重，按接收人、时间和编号索引。只含提示及资源编号。 |
 | tool_submissions、tools | 投稿作者、名称、原链、体验、轮次、审核状态。条目按投稿唯一，分类、用途、标签、指南、费用、登录、url_key、url、checked_at、checked_by、listed、featured_rank? | 发布条目规范网址唯一，推荐位非空唯一。下架清推荐位，换链经核验。 |
-| review_events | recruitment_revision_id? 或 submission_id?、round、action、actor_id、reason? | 目标二选一，按目标及轮次限定一次最终决定，提交事件与决定分开。 |
-| reports、report_evidence | 类别、目标类型及 ID、target_version、reporter_id、assignee_id?、说明、状态、处理结果。证据按案件关联，最小快照、expires_at、延长理由? | 类型与目标组合校验，其他异常可无目标。创建时事务校验存在和可见性。队列按状态时间，证据独立权限。 |
+| review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、下架和恢复记录。工具审核在阶段 8 扩展。 |
+| reports、report_evidence（阶段 9 规划） | 类别、目标类型及 ID、target_version、reporter_id、assignee_id?、说明、状态、处理结果。证据按案件关联，最小快照、expires_at、延长理由? | 类型与目标组合校验，其他异常可无目标。创建时事务校验存在和可见性。队列按状态时间，证据独立权限。 |
 | sanctions、audit_events | 账号处罚类型、对象、原因、起止、撤销时间。审计关联操作者、动作、对象、案件?、原因码、版本、request_id | 按用户和生效期检索。封禁与 users 状态同事务更新。审计仅追加，不保存正文。 |
 | idempotency_keys | user_id、operation、key、body_digest、resource_id、expires_at | 三元唯一，初拟 24 小时，不缓存敏感响应。 |
 
@@ -66,16 +73,16 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共�
 |---|---|---|
 | 队伍 | active → dissolved，终态 | 队长确认或授权违规处置。归档招募、评论和群，终结未决申请、成员期间，撤订阅并通知。 |
 | 招募审核 | 发布或重要编辑 → pending → approved / removed | pending 即公开，受独立关闭、下架等限制。下架修订保持隐藏直至管理员批准恢复，禁止编辑绕过。过时修订决定返回 409。 |
-| 招募读状态 | 解散 → 下架 → 队长封禁暂停 → 主动关闭 → 截止 → 满员 → 招募中，首个命中生效 | 仅最后一种可申请和出现在首页列表。详情前三者仅给不可用提示，关闭、截止、满员仍可讨论。重新开放或延期重新校验。 |
+| 招募读状态 | 解散 → 下架 → 队长封禁暂停 → 主动关闭 → 截止 → 满员 → 招募中，首个命中生效 | 仅最后一种可申请和出现在首页列表。前三者对外隐藏，下架和暂停期间当前成员仍可查看本队详情，关闭、截止、满员仍可讨论。重新开放或延期重新校验。 |
 | 申请 | pending → approved / rejected / withdrawn / expired / cancelled | 队长决定、本人撤回、时间到期或关闭等取消。终态不得重复处理。满员不批准也不清空队列。结果和失效原因写通知。 |
 | 成员 | 无 → active → left / removed / dissolved | 仅创建队伍和批准申请产生。离开后释放位置，历史不删除。再次入队新建期间。转让须为另一活跃、未封禁成员，原队长转普通成员后方可退出。 |
 | 工具 | pending → returned → pending 或 pending → approved | 通过与收录原子提交，listed ↔ unlisted 由管理员核验，失效反馈不自动下架。 |
-| 评论与案件 | visible → deleted / hidden。案件 open → assigned → resolved / dismissed | 删除取消置顶，违规内容隐藏。结案须理由、处理者和时间。敏感证据访问另记审计。 |
+| 评论与案件 | visible → deleted / hidden。公开举报待处理 → 结案，阶段 9 增加指派 | 删除取消置顶，违规内容隐藏。结案须理由、处理者和时间。敏感证据访问另记审计。 |
 
 ## 并发与时间
 
-- 每队成员、申请、转让、容量、招募变更均在短事务中按相关用户 ID 升序、队伍、申请或修订、房间顺序锁行。默认 READ COMMITTED，先锁队伍再以新语句查询有效成员数和数据库当前时间。容量变化和成员写入共用父行锁并由约束触发器兜底，不允许直接提交缺额。
+- 每队成员、申请、转让、容量、招募变更均在短事务中复核账号和会话，以队伍父行为写入串行边界，随后处理申请或修订及房间。默认 READ COMMITTED，先锁队伍再以新语句查询有效成员数和数据库当前时间。容量变化和成员写入共用父行锁并由约束触发器兜底，不允许直接提交缺额。
 - 两人争最后名额时先获锁者提交，后者重算发现已满返回 TEAM_FULL。并发退队与审批按同一顺序串行。申请批准、成员期间、读取房间序号、通知与审计同事务，任一步失败全部回滚。重复键同体取已有结果，异体冲突。锁等待后再次检查截止，禁止过时写入。
 - 延长截止或显式重开前先结算上一窗口未决申请，不复活旧申请。读取用服务端时钟即时判定。到期处理器分批锁队伍、复核并写入失效通知，重跑不重复。清理任务不决定可见性。
-- 活动报名区间为 [signup_start, signup_end)，临界点用服务端时间。列表分类和关键词取交集，参数化 ILIKE 转义通配符，数组用 EXISTS。列表和预览复用有界查询，批量统计避免 N+1。按实际执行计划调整。
+- 活动报名区间为 [signup_start, signup_end)，临界点用服务端时间。列表分类和关键词取交集，组队使用参数化 lower 和 strpos 做字面匹配。列表和预览复用有界查询，批量统计避免 N+1。按实际执行计划调整。
 - SQLx 按版本增量迁移。先兼容扩展再回填收紧。CI 验证空库、升级与重复执行，已应用迁移不可修改。归档不等于永久留存，期限见 [安全设计](SECURITY.md)。

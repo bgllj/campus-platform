@@ -2,17 +2,17 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 5 可用的系统接口
+## 阶段 6 可用的系统接口
 
-当前契约共 19 条路径和 24 个操作。新增协会、活动、报名及 CSV 导出。
+当前契约共 45 条路径和 55 个操作。其中组队及相关管理接口新增 26 条路径、31 个操作。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.5.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.6.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
-| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及八张应用表则返回 503。 |
+| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及20 张应用表及组队视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
 
 只有 ready 访问数据库。请求编号在失败响应体与响应头中一致。就绪失败示例为
@@ -70,15 +70,15 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 
 401 重新登录，403 检查角色或安全校验，404 检查活动可见性。409 涵盖版本冲突、结构锁定、重复、关闭或导出过期，应刷新活动与本人回执。422 需纠正输入，429 等待当前导出完成。故障不自动重放写操作。
 
-## 后续业务接口约定
+## 阶段 6 组队接口约定
 
-以下为产品目标，按模块逐阶段实现。
+以下已开放的组队接口共用 /api/v1 前缀。聊天、工具和完整治理另列为后续目标。
 
 - 单条返回 data，列表 data 数组加 meta（page、page_size、has_more、as_of）。默认 1 页、每页 12，上限 50。最新优先，同值按 ID 稳定排序。q 最多 64 字，大小写不敏感的字面子串，category 与之取交集。聊天和通知用游标。时间 ISO 8601 UTC，输入带时区。公开 ID 为不透明字符串。
-- 登录使用 Cookie，写入附 X-CSRF-Token。创建招募、申请、评论、工具投稿和举报须 Idempotency-Key。更新和审批带 version，审核另附 revision 或轮次。相同键同内容重放返回已有编号，异体 409。身份只取会话，不接受客户端指定所有者、缺额、审核状态、成员身份。JSON 初始上限 64 KiB，拒绝未知字段和媒体类型。
-- 返回 200 / 201 含 Location / 202 发信受理 / 204 无正文。动态敏感响应 no-store。公共作者仅返回 id、nickname、avatar_path。公开招募含计算所得 vacancies、capacity、member_count、状态和时间，不返回成员名册、邮箱、申请或群凭证。
+- 登录使用 Cookie，写入附 X-CSRF-Token。创建招募、申请、评论和举报须 UUID 格式的 Idempotency-Key。同用户同操作的键保存至少 24 小时，过期分批清理。更新和审批带 version，审核另附 revision 或轮次。相同键同内容重放返回已有编号，异体 409。身份只取会话，不接受客户端指定所有者、缺额、审核状态、成员身份。JSON 初始上限 64 KiB，拒绝未知字段和媒体类型。
+- 组队写入成功均为 200，data 为资源 UUID。按需从详情取最新版本。动态敏感响应 no-store。公共作者仅返回 id、nickname、avatar_path。公开招募含计算所得 vacancies、capacity、member_count、状态和时间，不返回成员名册、邮箱、申请或群凭证。
 
-## 规划业务端点
+## 阶段 6 已开放的业务端点
 
 同一行内 GET、POST 等分别对应所列动作。除公开读取及认证入口外均要求登录。具体权限由 [权限矩阵](SECURITY.md) 限定。
 
@@ -86,23 +86,32 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 |---|---|
 | GET /teams、/teams/{id} | 公开列表只取可申请项，按发布时间倒序。category=competition / project / study，q 查标题、技能和任务。详情提供状态、版本和可用动作。 |
 | GET /teams/{id}/comments | 公开，置顶优先，分页根评论。root_id 查二级，含点赞计数。 |
-| GET /tools、/tools/{id} | 公开已核验项。category=development / contest / collaboration，q 查名称、用途、标签，featured=true 按推荐序。下架旧页无原链。 |
-| POST /teams、PATCH /teams/{id} | 标题、类别、容量、技能、任务、时间、截止。返回固定编号和当前修订。后者仅队长，可改重要内容并触发后审。 |
+| POST /teams、PATCH /teams/{id} | 标题、类别、容量、技能、任务、时间、截止。返回固定编号。容量 2–100，时间须在未来。后者仅队长，可改重要内容并触发后审。 |
 | GET /me/teams，POST /teams/{id}/close、/teams/{id}/reopen、/teams/{id}/transfer、/teams/{id}/dissolve | 我的队伍及状态。队长管理，转让指定目标成员，解散二次确认。 |
 | POST /teams/{id}/applications，GET /me/applications，POST /applications/{id}/withdraw | intro、skills、reason 各 1–1000 字，提交、查本人、撤回。 |
 | GET /teams/{id}/applications，POST /applications/{id}/decision | 仅当前队长。approve / reject，带版本，审批结果和通知事务写入。 |
 | GET /teams/{id}/members，POST /teams/{id}/leave，DELETE /teams/{id}/members/{member_id} | 仅当前成员读本队名册或本人退出。队长移除他人。 |
-| PUT /teams/{id}/members/{member_id}/mute，PUT /rooms/{id}/announcement | 队长设置禁言截止或 null 解除，更新纯文本公告。 |
 | POST /teams/{id}/comments，DELETE /comments/{id}，PUT /comments/{id}/pin | body 1–1000 字和可选 reply_to。仅本人删除，队长设 pinned 布尔值。 |
 | PUT、DELETE /comments/{id}/like | 幂等点赞与取消。 |
+| GET /notifications，PUT /notifications/{id}/read | 本人站内通知及已读。before 使用上一批末条通知 UUID，每批至多 12 条。重复标记安全。 |
+| POST /reports、GET /me/reports | team_id、revision、可选 comment_id 和 explanation。限制同人对同一版本同一目标的未结举报。本人查询仅返回进度和处置摘要。 |
+| GET /admin/recruitments，POST /admin/recruitments/{id}/reviews | 独立管理员查看，待审优先。version、revision、action 为 approve 或 remove，reason 为 1–300 字。 |
+| GET /admin/reports，POST /admin/reports/{id}/resolution | 仅可处理的未结举报，按先后排序。action 为 remove 或 dismiss，附 reason。处置和审计同事务。 |
+
+名册为最多 100 人的数组。队长查看待审批申请按最早提交优先。时间字段用 RFC 3339。申请与招募管理使用各自 version，审核时再比对 revision。正文触发安全规则返回 422 UNSAFE_CONTENT。普通用户不能通过审核路由读取受限内容。
+
+## 后续业务端点
+
+| 路径与操作 | 约束 |
+|---|---|
+| GET /tools、/tools/{id} | 公开已核验项。category=development / contest / collaboration，q 查名称、用途、标签，featured=true 按推荐序。下架旧页无原链。 |
+| PUT /teams/{id}/members/{member_id}/mute，PUT /rooms/{id}/announcement | 队长设置禁言截止或 null 解除，更新纯文本公告。 |
 | GET /rooms、/rooms/{id}/messages | 当前成员的群和未读数。本次成员期间的历史按 before_seq 或 after_seq 读取，引用不可见则只给占位。 |
-| GET /notifications，PUT /notifications/{id}/read | 本人站内通知及已读，按游标加载，重复标记安全。 |
 | POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | 名称、原始链接、体验。本人查看进度、退回后重提。 |
-| POST /reports、GET /me/reports | kind 为 tool / recruitment / comment / message / user / other。目标、所见版本和说明，按可见性冻结必要证据。仅返回本人进度和处置摘要。 |
 
 ## 后续管理端
 
-以下路径另加 /admin，限管理员。各队列 GET 列表和 GET /{id} 详情，按状态、提交时间分页。正文和证据按职责隔离。管理决定须鉴权、校验版本和理由，写同事务审计。
+以下在阶段 6 的招募和举报接口基础上扩展。路径另加 /admin，限管理员。各队列 GET 列表和 GET /{id} 详情，按状态、提交时间分页。正文和证据按职责隔离。管理决定须鉴权、校验版本和理由，写同事务审计。
 
 | 路径与操作 | 约束 |
 |---|---|

@@ -20,6 +20,13 @@ pub enum ApiError {
     UnsupportedMedia,
     ValidationFailed,
     RateLimited,
+    TeamFull,
+    AlreadyMember,
+    ApplicationPending,
+    StaleVersion,
+    DeadlinePassed,
+    KeyReused,
+    UnsafeContent,
     Internal,
     Unavailable,
 }
@@ -38,6 +45,16 @@ impl ApiError {
             Self::UnsupportedMedia => (S::UNSUPPORTED_MEDIA_TYPE, "不支持的内容类型"),
             Self::ValidationFailed => (S::UNPROCESSABLE_ENTITY, "请检查输入"),
             Self::RateLimited => (S::TOO_MANY_REQUESTS, "操作过于频繁"),
+            Self::TeamFull => (S::CONFLICT, "队伍已满，请等待名额释放"),
+            Self::AlreadyMember => (S::CONFLICT, "已是正式成员"),
+            Self::ApplicationPending => (S::CONFLICT, "已有待审批申请"),
+            Self::StaleVersion => (S::CONFLICT, "内容或状态已更新，请刷新后重试"),
+            Self::DeadlinePassed => (S::CONFLICT, "已超过招募截止时间"),
+            Self::KeyReused => (S::CONFLICT, "重复请求的内容不一致"),
+            Self::UnsafeContent => (
+                S::UNPROCESSABLE_ENTITY,
+                "请移除外部联系方式、链接或交易引导",
+            ),
             Self::Internal => (S::INTERNAL_SERVER_ERROR, "服务内部错误"),
             Self::Unavailable => (S::SERVICE_UNAVAILABLE, "服务暂未就绪，请稍后重试"),
         }
@@ -65,6 +82,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         // Use the same finaliser for typed errors, extractor failures and router rejections.
         let mut response = self.details().0.into_response();
+        response.extensions_mut().insert(self);
         if self == Self::RateLimited {
             response.headers_mut().insert(
                 header::RETRY_AFTER,
@@ -92,7 +110,11 @@ pub(crate) fn normalise(response: &mut Response, request_id: Uuid) -> Option<Api
     if !status.is_client_error() && !status.is_server_error() {
         return None;
     }
-    let code = ApiError::from_status(status);
+    let code = response
+        .extensions()
+        .get::<ApiError>()
+        .copied()
+        .unwrap_or_else(|| ApiError::from_status(status));
     let (status, message) = code.details();
     // Never forward a framework or driver error body. Retain protocol headers such as Allow.
     let mut safe = (

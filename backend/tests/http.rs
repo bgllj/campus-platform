@@ -109,11 +109,18 @@ async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
         "cookie"
     );
     assert!(spec["paths"]["/api/v1/me"]["patch"]["security"][0]["session"].is_array());
+    let mut names = std::collections::HashSet::new();
     for (path, operations) in spec["paths"].as_object().ok_or("missing paths")? {
         for (method, op) in operations.as_object().ok_or("missing operation")? {
+            let name = op["operationId"].as_str().ok_or("missing operation id")?;
+            assert!(names.insert(name), "duplicate operation id {name}");
             let req = Request::builder()
                 .method(method.to_ascii_uppercase().as_str())
-                .uri(path.replace("{key}", "invalid").replace("{id}", "invalid"))
+                .uri(
+                    path.replace("{key}", "invalid")
+                        .replace("{id}", "invalid")
+                        .replace("{member_id}", "invalid"),
+                )
                 .body(Body::empty())?;
             let response = app.clone().oneshot(req).await?;
             let code = response.status().as_u16().to_string();

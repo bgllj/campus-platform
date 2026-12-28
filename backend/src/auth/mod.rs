@@ -152,6 +152,7 @@ pub(crate) fn routes(pool: PgPool, settings: Settings) -> Router {
         .route("/api/v1/me", get(sessions::me).patch(sessions::edit))
         .route("/api/v1/avatars/{key}", get(avatar::image))
         .merge(crate::club::routes())
+        .merge(crate::teams::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), boundary))
         .with_state(state)
 }
@@ -187,6 +188,34 @@ impl From<sqlx::Error> for ApiError {
     ))
 )]
 pub(crate) struct AuthDoc;
+
+// Recheck and lock account and session in the same order as profile edits.
+pub(crate) async fn writer(
+    s: &Auth,
+    h: &axum::http::HeaderMap,
+) -> Result<(
+    sqlx::Transaction<'static, sqlx::Postgres>,
+    crate::access::Actor,
+    String,
+)> {
+    let who = authenticate(s, h, true).await?;
+    let mut tx = s.pool.begin().await?;
+    let id = who.actor.user_id();
+    let (role, name) = sqlx::query_as::<_, (String, String)>(
+        "SELECT role,nickname FROM users WHERE id=$1 AND status='active' FOR SHARE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ApiError::Unauthenticated)?;
+    sqlx::query("SELECT 1 FROM sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+   AND last_seen_at>clock_timestamp()-interval '30 minutes' FOR SHARE")
+   .bind(who.session).bind(id).fetch_optional(&mut *tx).await?.ok_or(ApiError::Unauthenticated)?;
+    if role != "admin" && who.actor.require_admin().is_ok() {
+        return Err(ApiError::Forbidden);
+    }
+    Ok((tx, who.actor, name))
+}
 
 #[cfg(test)]
 mod tests {

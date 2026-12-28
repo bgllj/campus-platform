@@ -4,7 +4,7 @@ mod registration;
 use crate::{
     access::Admin,
     audit::{self, AuditEvent},
-    auth::{Auth, authenticate},
+    auth::{Auth, authenticate, writer},
     error::{ApiError, ErrorResponse},
     telemetry::RequestId,
 };
@@ -75,26 +75,6 @@ pub(crate) fn routes() -> Router<Auth> {
 )]
 pub(crate) struct ClubDoc;
 
-// Recheck and lock account and session in the same order as profile edits.
-async fn writer(s: &Auth, h: &HeaderMap) -> Result<(Tx, crate::access::Actor, String)> {
-    let who = authenticate(s, h, true).await?;
-    let mut tx = s.pool.begin().await?;
-    let id = who.actor.user_id();
-    let (role, name) = sqlx::query_as::<_, (String, String)>(
-        "SELECT role,nickname FROM users WHERE id=$1 AND status='active' FOR SHARE",
-    )
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(ApiError::Unauthenticated)?;
-    sqlx::query("SELECT 1 FROM sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()
-   AND last_seen_at>clock_timestamp()-interval '30 minutes' FOR SHARE")
-   .bind(who.session).bind(id).fetch_optional(&mut *tx).await?.ok_or(ApiError::Unauthenticated)?;
-    if role != "admin" && who.actor.require_admin().is_ok() {
-        return Err(ApiError::Forbidden);
-    }
-    Ok((tx, who.actor, name))
-}
 async fn admin_write(s: &Auth, h: &HeaderMap) -> Result<(Tx, Admin)> {
     let (tx, actor, _) = writer(s, h).await?;
     Ok((tx, actor.require_admin()?))
@@ -243,7 +223,7 @@ async fn create(
 ) -> Result<Json<ManagedResponse>> {
     save(&s, &h, req, None, input).await
 }
-#[utoipa::path(put,path="/api/v1/admin/activities/{id}",security(("session"=[])),params(("id"=Uuid,Path),("X-CSRF-Token"=String,Header)),request_body=Activity,responses((status=200,description="按版本保存，收件后锁定题目、方式和活动结束时间",body=ManagedResponse),(status=401,description="请先登录",body=ErrorResponse),(status=403,description="权限或安全校验未通过",body=ErrorResponse),(status=404,description="活动不可用",body=ErrorResponse),(status=409,description="版本、状态或重复提交冲突",body=ErrorResponse),(status=422,description="内容无效",body=ErrorResponse)))]
+#[utoipa::path(put,path="/api/v1/admin/activities/{id}",operation_id="edit_activity",security(("session"=[])),params(("id"=Uuid,Path),("X-CSRF-Token"=String,Header)),request_body=Activity,responses((status=200,description="按版本保存，收件后锁定题目、方式和活动结束时间",body=ManagedResponse),(status=401,description="请先登录",body=ErrorResponse),(status=403,description="权限或安全校验未通过",body=ErrorResponse),(status=404,description="活动不可用",body=ErrorResponse),(status=409,description="版本、状态或重复提交冲突",body=ErrorResponse),(status=422,description="内容无效",body=ErrorResponse)))]
 async fn edit(
     State(s): State<Auth>,
     h: HeaderMap,

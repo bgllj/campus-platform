@@ -70,6 +70,16 @@ async function act(action: 'save' | 'logout') {
     <div>
       <h1>个人资料</h1>
       <p class="mt-3 text-muted">管理你的昵称与头像授权。</p>
+      <div class="mt-4 flex flex-wrap gap-3 text-action">
+        <RouterLink to="/me/teams" class="inline-flex min-h-11 items-center">我的队伍</RouterLink>
+        <RouterLink to="/me/applications" class="inline-flex min-h-11 items-center"
+          >我的申请</RouterLink
+        >
+        <RouterLink to="/me/reports" class="inline-flex min-h-11 items-center">我的举报</RouterLink>
+      </div>
+      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+        ><RouterLink to="/admin/teams">组队审核</RouterLink></Button
+      >
       <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5"
         ><RouterLink to="/admin/club">协会管理</RouterLink></Button
       >

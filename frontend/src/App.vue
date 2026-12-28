@@ -80,17 +80,17 @@ onUnmounted(() => {
         <StatePanel v-else kind="loading" title="正在确认登录状态" />
       </div>
       <div class="wrap" v-else-if="route.meta.admin && account.profile?.role !== 'admin'">
-        <StatePanel
-          kind="denied"
-          title="没有访问权限"
-          description="仅协会管理员可维护资料和活动。"
-        />
+        <StatePanel kind="denied" title="没有访问权限" description="仅协会管理员可访问此页面。" />
       </div>
       <RouterView v-else v-slot="{ Component }">
         <component
           :is="Component"
           :key="
-            restricted ? route.path + account.profile?.id : route.meta.auth ? 'auth' : route.path
+            restricted || route.name === 'team'
+              ? route.path + account.profile?.id
+              : route.meta.auth
+                ? 'auth'
+                : route.path
           "
         />
       </RouterView>

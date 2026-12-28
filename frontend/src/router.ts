@@ -26,7 +26,54 @@ export const router = createRouter({
       component: () => import('./pages/ClubAdmin.vue'),
       meta: { title: '协会管理', member: true, admin: true },
     },
-    { path: '/teams', name: 'teams', component: section, meta: { title: '找队友' } },
+    {
+      path: '/teams',
+      name: 'teams',
+      component: () => import('./pages/TeamsPage.vue'),
+      meta: { title: '找队友' },
+    },
+    {
+      path: '/teams/new',
+      name: 'new-team',
+      component: () => import('./pages/TeamEditor.vue'),
+      meta: { title: '发起招募', member: true },
+    },
+    {
+      path: '/teams/:id([a-fA-F0-9-]{36})',
+      name: 'team',
+      component: () => import('./pages/TeamDetail.vue'),
+      meta: { title: '招募详情' },
+    },
+    {
+      path: '/teams/:id([a-fA-F0-9-]{36})/edit',
+      name: 'team-edit',
+      component: () => import('./pages/TeamEditor.vue'),
+      meta: { title: '编辑招募', member: true },
+    },
+    {
+      path: '/me/teams',
+      name: 'mine',
+      component: () => import('./pages/TeamsPage.vue'),
+      meta: { title: '我的队伍', member: true },
+    },
+    {
+      path: '/me/applications',
+      name: 'applications',
+      component: () => import('./pages/TeamInbox.vue'),
+      meta: { title: '我的申请', member: true },
+    },
+    {
+      path: '/me/reports',
+      name: 'reports',
+      component: () => import('./pages/TeamInbox.vue'),
+      meta: { title: '我的举报', member: true },
+    },
+    {
+      path: '/admin/teams',
+      name: 'team-review',
+      component: () => import('./pages/TeamReview.vue'),
+      meta: { title: '组队审核', member: true, admin: true },
+    },
     { path: '/tools', name: 'tools', component: section, meta: { title: '找工具' } },
     {
       path: '/messages',
@@ -37,7 +84,7 @@ export const router = createRouter({
     {
       path: '/notifications',
       name: 'notifications',
-      component: section,
+      component: () => import('./pages/TeamInbox.vue'),
       meta: { title: '通知', member: true },
     },
     {

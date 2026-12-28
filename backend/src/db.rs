@@ -57,6 +57,9 @@ pub async fn check_schema(pool: &PgPool) -> Result<(), ReadinessError> {
          AND to_regclass('verification_codes') IS NOT NULL AND to_regclass('avatar_cache') IS NOT NULL
          AND to_regclass('club_profile') IS NOT NULL AND to_regclass('activities') IS NOT NULL
          AND to_regclass('activity_registrations') IS NOT NULL
+         AND NOT EXISTS (SELECT FROM unnest(ARRAY['teams','chat_rooms','team_memberships','recruitments',
+             'recruitment_revisions','review_events','applications','notifications','comments',
+             'comment_likes','reports','idempotency_keys','team_catalogue']) AS rel WHERE to_regclass(rel) IS NULL)
          FROM _sqlx_migrations ORDER BY version",
         )
         .fetch_all(pool),
@@ -98,7 +101,11 @@ pub async fn maintain(pool: PgPool) {
         if purge_registrations(&pool).await.is_err() {
             tracing::warn!("registration cleanup deferred");
         }
+        if crate::teams::expire_pending(&pool).await.is_err() {
+            tracing::warn!("team expiry deferred");
+        }
         for statement in [
+            "DELETE FROM idempotency_keys WHERE (user_id,operation,key) IN (SELECT user_id,operation,key FROM idempotency_keys WHERE expires_at<now() LIMIT 500 FOR UPDATE SKIP LOCKED)",
             "DELETE FROM verification_codes WHERE (email_key,purpose) IN (SELECT email_key,purpose FROM verification_codes WHERE expires_at<now() LIMIT 500 FOR UPDATE SKIP LOCKED)",
             "DELETE FROM sessions WHERE id IN (SELECT id FROM sessions WHERE expires_at<now() OR revoked_at IS NOT NULL OR last_seen_at<now()-interval '30 minutes' LIMIT 500 FOR UPDATE SKIP LOCKED)",
             "DELETE FROM avatar_cache WHERE opaque_key IN (SELECT opaque_key FROM avatar_cache WHERE expires_at<now() LIMIT 500 FOR UPDATE SKIP LOCKED)",

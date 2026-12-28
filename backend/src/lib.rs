@@ -5,6 +5,7 @@ mod club;
 pub mod config;
 pub mod db;
 pub mod error;
+mod teams;
 pub mod telemetry;
 
 use axum::{
@@ -87,6 +88,7 @@ impl utoipa::Modify for Metadata {
         document.info.license = None;
         document.merge(auth::AuthDoc::openapi());
         document.merge(club::ClubDoc::openapi());
+        document.merge(teams::TeamsDoc::openapi());
         use utoipa::openapi::{
             Ref, RefOr,
             content::Content,
@@ -111,10 +113,15 @@ impl utoipa::Modify for Metadata {
                 &mut item.post,
                 &mut item.patch,
                 &mut item.put,
+                &mut item.delete,
             ]
             .into_iter()
             .flatten()
             {
+                let teams = op
+                    .tags
+                    .as_ref()
+                    .is_some_and(|tags| tags.iter().any(|v| v.starts_with("teams")));
                 let mut error = |code: &str, description: &str| {
                     op.responses
                         .responses
@@ -128,6 +135,15 @@ impl utoipa::Modify for Metadata {
                             RefOr::T(response)
                         });
                 };
+                if teams {
+                    error("404", "内容不可见");
+                    error("422", "请检查输入及内容安全");
+                    if op.security.is_some() {
+                        error("401", "请先登录");
+                        error("403", "权限或来源校验失败");
+                        error("409", "状态冲突，请刷新");
+                    }
+                }
                 if op.parameters.is_some() {
                     error("400", "请求参数错误");
                 }
@@ -168,7 +184,7 @@ impl utoipa::Modify for Metadata {
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "计算机协会", description = "系统端点、账号、协会、活动与报名服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
+    info(title = "计算机协会", description = "系统端点、账号、协会、活动、报名、组队与讨论服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
     modifiers(&Metadata),
     paths(version, live, ready, spec),
     components(schemas(

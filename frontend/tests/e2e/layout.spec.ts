@@ -34,7 +34,7 @@ for (const width of [320, 375, 390, 640, 768, 1024, 1440]) {
     await expect(page).toHaveURL(/\/teams$/)
     await expect(nav.getByText('找队友')).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('main')).toBeFocused()
-    await expect(page.getByText('组队招募尚未开放')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '找队友', exact: true })).toBeVisible()
     await nav.getByText('找工具').click()
     await expect(page.getByRole('heading', { name: '找工具' })).toBeVisible()
     await page.reload()

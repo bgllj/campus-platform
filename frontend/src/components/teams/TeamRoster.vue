@@ -1,0 +1,130 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { useResource, beijing } from '@/lib/club'
+import { useList, type Member, type Application, type Team, useTeamWrite } from '@/lib/teams'
+import { Button } from '@/components/ui/button'
+import FeedbackNote from '@/components/ui/FeedbackNote.vue'
+import StatePanel from '@/components/ui/StatePanel.vue'
+import Pager from './TeamPager.vue'
+const props = defineProps<{ team: Team; captain: boolean }>()
+const emit = defineEmits<{ refresh: [] }>()
+const router = useRouter()
+const url = `/api/v1/teams/${props.team.id}` as const
+const { data: members, error, load } = useResource<Member[]>(`${url}/members`)
+const page = ref(1)
+const apps = useList<Application>(() =>
+  props.captain ? `${url}/applications?page=${page.value}` : null,
+)
+const { busy, problem, save } = useTeamWrite()
+const texts = {
+  remove: '移除正式成员',
+  transfer: '转让队长身份给',
+  leave: '退出队伍',
+  dissolve: '解散队伍并归档讨论和群聊',
+  close: '关闭招募并取消所有待审申请',
+  reopen: '重新开放招募',
+}
+async function operate(action: keyof typeof texts, m?: Member) {
+  if (!confirm('确认' + texts[action] + (m ? '「' + m.nickname + '」' : '') + '？')) return
+  const result =
+    action === 'remove' && m
+      ? await save(`${url}/members/${m.id}`, {}, 'DELETE')
+      : await save(`${url}/${action}`, { version: props.team.version, member_id: m?.id })
+  if (!result) return
+  if (action === 'leave' || action === 'dissolve') await router.replace('/me/teams')
+  else emit('refresh')
+}
+async function decide(a: Application, decision: 'approve' | 'reject') {
+  if (
+    !confirm('确认' + (decision === 'approve' ? '通过' : '拒绝') + '「' + a.nickname + '」的申请？')
+  )
+    return
+  if (await save(`/api/v1/applications/${a.id}/decision`, { version: a.version, decision }))
+    emit('refresh')
+}
+</script>
+<template>
+  <section class="sheet editor-box grid gap-5">
+    <h2>{{ captain ? '管理队伍' : '队伍成员' }}</h2>
+    <p class="text-sm text-muted">
+      已加入 {{ team.member_count }} /
+      {{ team.capacity }} 人。专属群聊房间已创建，实时聊天将在下一阶段开放。
+    </p>
+    <div class="flex flex-wrap gap-2">
+      <template v-if="captain">
+        <Button variant="outline" as-child
+          ><RouterLink :to="'/teams/' + team.id + '/edit'">编辑招募</RouterLink></Button
+        >
+        <Button v-if="!team.closed" :disabled="busy" variant="outline" @click="operate('close')"
+          >关闭招募</Button
+        >
+        <Button
+          v-else
+          :disabled="busy || team.expired || team.removed || !team.vacancies"
+          variant="outline"
+          @click="operate('reopen')"
+          >重新开放</Button
+        >
+        <Button
+          variant="ghost"
+          class="text-destructive"
+          :disabled="busy"
+          @click="operate('dissolve')"
+          >解散队伍</Button
+        >
+      </template>
+      <Button v-else variant="outline" :disabled="busy" @click="operate('leave')">退出队伍</Button>
+    </div>
+    <FeedbackNote :problem="problem" />
+    <Button v-if="problem" variant="outline" @click="emit('refresh')">刷新队伍状态</Button>
+    <StatePanel v-if="error" kind="error" :title="error" :retry="load" />
+    <div
+      v-for="m in members"
+      :key="m.id"
+      class="flex flex-wrap items-center justify-between gap-1 border-b border-line pb-2"
+    >
+      <span>{{ m.nickname }} <span v-if="m.captain" class="badge">队长</span></span>
+      <div v-if="captain && !m.captain" class="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" :disabled="busy" @click="operate('transfer', m)"
+          >转让队长</Button
+        >
+        <Button
+          size="sm"
+          variant="ghost"
+          class="text-destructive"
+          :disabled="busy"
+          @click="operate('remove', m)"
+          >移除成员</Button
+        >
+      </div>
+    </div>
+    <template v-if="captain">
+      <p class="text-sm text-muted">队长退出前须先转让队长身份或解散队伍。</p>
+      <h3 class="text-lg">待审批申请</h3>
+      <StatePanel
+        v-if="apps.problem.value"
+        kind="error"
+        :title="apps.problem.value"
+        :retry="apps.load"
+      />
+      <p v-else-if="apps.loading.value" role="status">加载申请…</p>
+      <p v-else-if="!apps.rows.value.length" class="text-muted">暂无待审批申请。</p>
+      <article v-for="a in apps.rows.value" :key="a.id" class="grid gap-2 rounded-xl bg-paper p-4">
+        <strong>{{ a.nickname }}</strong><span class="text-sm text-muted">{{
+          beijing(a.created_at)
+        }}</span>
+        <p>介绍 · {{ a.intro }}</p>
+        <p>技能 · {{ a.skills }}</p>
+        <p>理由 · {{ a.reason }}</p>
+        <div class="flex flex-wrap gap-2">
+          <Button :disabled="busy || team.state !== 'open'" @click="decide(a, 'approve')"
+            >通过申请</Button
+          >
+          <Button :disabled="busy" variant="outline" @click="decide(a, 'reject')">拒绝申请</Button>
+        </div>
+      </article>
+      <Pager v-model="page" :more="apps.more.value" />
+    </template>
+  </section>
+</template>

@@ -7,6 +7,7 @@ import SignalBackdrop from '@/components/SignalBackdrop.vue'
 import FlowArt from '@/components/FlowArt.vue'
 import { useResource, safeLink, type Club } from '@/lib/club'
 import ActivityFeed from '@/components/ActivityFeed.vue'
+import LatestTeams from '@/components/teams/LatestTeams.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 const info = ref<HTMLElement>()
 const { data: club, error, load } = useResource<Club>('/api/v1/club')
@@ -57,6 +58,7 @@ function join() {
       </div>
     </section>
   </div>
+  <LatestTeams />
   <section
     id="join"
     ref="info"

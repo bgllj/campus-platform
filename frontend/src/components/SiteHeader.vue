@@ -24,7 +24,19 @@ const query = computed(() => ({ next: returnPath(route.path) }))
         ><img src="/mark.svg?v=3" alt="" width="40" height="40" />计算机协会</RouterLink
       >
       <nav aria-label="主导航">
-        <RouterLink v-for="link in links" :key="link.path" :to="link.path">
+        <RouterLink
+          v-for="link in links"
+          :key="link.path"
+          :to="link.path"
+          :class="{
+            'team-section':
+              link.path === '/teams' &&
+              (route.path.startsWith('/teams/') ||
+                ['/me/teams', '/me/applications', '/me/reports', '/admin/teams'].includes(
+                  route.path,
+                )),
+          }"
+        >
           <ClubIcon :name="link.icon" />{{ link.label }}
         </RouterLink>
       </nav>
@@ -36,7 +48,12 @@ const query = computed(() => ({ next: returnPath(route.path) }))
           <RouterLink to="/notifications" class="icon-action" aria-label="通知" title="通知"
             ><ClubIcon name="bell"
           /></RouterLink>
-          <RouterLink class="profile-action" to="/me" aria-label="个人资料" title="个人资料">
+          <RouterLink
+            class="profile-action"
+            to="/me"
+            :aria-label="account.profile.nickname + ' · 个人资料'"
+            title="个人资料"
+          >
             <AccountAvatar :src="account.profile.avatar_path" class="size-9" /><span
               class="truncate"
               >{{ account.profile.nickname }}</span
@@ -108,11 +125,11 @@ nav a {
 nav a:hover {
   background: var(--color-paper);
 }
-nav a[aria-current] {
+nav a:is([aria-current], .team-section) {
   color: var(--color-primary);
   font-weight: 650;
 }
-nav a[aria-current]::after {
+nav a:is([aria-current], .team-section)::after {
   position: absolute;
   content: '';
   width: 22px;
@@ -251,12 +268,12 @@ nav a:not([aria-current]):hover,
     gap: 2px;
     font-size: 13px;
   }
-  nav a[aria-current] {
+  nav a:is([aria-current], .team-section) {
     color: var(--color-primary);
     background: transparent;
     box-shadow: none;
   }
-  nav a[aria-current]::after {
+  nav a:is([aria-current], .team-section)::after {
     border-radius: 0 0 3px 3px;
     top: 0;
     height: 3px;

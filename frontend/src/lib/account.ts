@@ -12,7 +12,7 @@ export type Account = {
   csrf_token: string
 }
 
-const avatarPattern = /^\/api\/v1\/avatars\/[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i
+export const avatarPattern = /^\/api\/v1\/avatars\/[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i
 export function parseAccount(input: unknown): Account {
   const v = input as Partial<Account> | undefined
   if (
@@ -55,6 +55,11 @@ export function nicknameValid(name: string) {
 const destinations = new Set([
   '/',
   '/teams',
+  '/teams/new',
+  '/me/teams',
+  '/me/applications',
+  '/me/reports',
+  '/admin/teams',
   '/tools',
   '/me',
   '/messages',
@@ -65,6 +70,7 @@ export function returnPath(value: unknown) {
   return typeof value === 'string' &&
     (destinations.has(value) ||
       value === '/admin/club' ||
+      /^\/teams\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}(?:\/edit)?$/i.test(value) ||
       /^\/activities\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value))
     ? value
     : '/me'

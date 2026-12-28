@@ -19,7 +19,8 @@ import FormField from '@/components/ui/FormField.vue'
 import AvatarChoice from '@/components/AvatarChoice.vue'
 import { explain, readData } from '@/lib/api'
 import { useAccount, emailValid, nicknameValid, returnPath } from '@/lib/account'
-import computer from '@/assets/terminal.svg'
+import SignalBackdrop from '@/components/SignalBackdrop.vue'
+import TerminalArt from '@/components/TerminalArt.vue'
 import './account.css'
 
 const route = useRoute()
@@ -178,12 +179,13 @@ async function submit() {
 </script>
 <template>
   <div class="identity">
-    <div class="poster">
+    <div class="poster" data-light="scene">
+      <SignalBackdrop />
       <RouterLink to="/" class="wordmark" aria-label="计算机协会首页"
         ><img src="/mark.svg" alt="" width="40" height="40" />计算机协会</RouterLink
       >
       <div class="poster-art">
-        <img :src="computer" alt="" width="580" height="440" />
+        <TerminalArt />
         <div class="greeting" lang="en">Hello, World!<span aria-hidden="true"></span></div>
       </div>
       <div class="poster-foot" aria-hidden="true">

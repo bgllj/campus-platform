@@ -63,7 +63,7 @@ const query = computed(() => ({ next: returnPath(route.path) }))
 </template>
 <style scoped>
 .site-header {
-  background: #fffefa;
+  background: #fffef9;
   border-bottom: 1px solid var(--color-line);
 }
 .header-row {
@@ -107,13 +107,21 @@ nav a[aria-current] {
   color: var(--color-ink);
   font-weight: 750;
 }
-nav a[aria-current]::after {
+nav a::after {
   content: '';
   position: absolute;
   bottom: 0;
   width: 26px;
-  height: 4px;
+  height: 3px;
   background: var(--color-primary);
+  border-radius: 3px 3px 0 0;
+  transform: scaleX(0);
+  transition: transform 0.2s ease;
+}
+nav a[aria-current]::after,
+nav a:hover::after,
+nav a:focus-visible::after {
+  transform: scaleX(1);
 }
 nav svg {
   display: none;
@@ -214,7 +222,7 @@ nav a:hover,
   nav a[aria-current] {
     color: var(--color-action);
   }
-  nav a[aria-current]::after {
+  nav a::after {
     top: 0;
     height: 3px;
     width: 32px;

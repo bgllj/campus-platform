@@ -30,8 +30,13 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
         <p class="mt-1 text-muted">{{ channel || '活动安排将在这里公布。' }}</p>
       </div>
     </div>
-    <div v-else class="sheet divide-y divide-line">
-      <article v-for="{ activity: a, id, state } in data.items" :key="id" class="event-row">
+    <div v-else class="sheet event-list divide-y divide-line">
+      <article
+        v-for="{ activity: a, id, state } in data.items"
+        :key="id"
+        class="event-row"
+        data-light="card"
+      >
         <div class="calendar" aria-hidden="true">
           <span>{{ Number(beijing(a.starts_at).slice(5, 7)) }} 月</span
           ><strong>{{ beijing(a.starts_at).slice(8, 10) }}</strong>
@@ -87,6 +92,9 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
   gap: 28px;
   padding: 28px 32px;
 }
+.event-list {
+  overflow: clip;
+}
 .calendar {
   background: #fffcf2;
   text-align: center;
@@ -138,6 +146,14 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
   font-weight: 600;
   font-size: 15px;
   border-radius: 8px;
+}
+.event-link svg {
+  transition: transform 0.2s;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (min-width: 761px) {
+  .event-link:hover svg {
+    transform: translateX(3px);
+  }
 }
 .event-link:hover {
   background: #3d5045;

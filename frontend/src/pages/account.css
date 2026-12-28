@@ -13,10 +13,7 @@
   place-items: center;
   min-height: 100%;
   overflow: hidden;
-  background: #f6f3e9;
-  background-image: radial-gradient(#c8c5b87d 0.9px, transparent 0.9px);
-  background-position: center;
-  background-size: 20px 20px;
+  isolation: isolate;
   border-right: 1px solid #e7e4da;
 }
 .identity .wordmark {
@@ -35,10 +32,6 @@
   justify-items: center;
   width: min(83%, 636px);
   padding: 112px 0 96px;
-}
-.poster-art img {
-  width: 100%;
-  height: auto;
 }
 .greeting {
   display: flex;

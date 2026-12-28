@@ -3,7 +3,8 @@ import { ref } from 'vue'
 import { ArrowRight, ArrowUpRight, ArrowDown } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { directories } from '@/lib/sections'
-import terminal from '@/assets/terminal.svg'
+import SignalBackdrop from '@/components/SignalBackdrop.vue'
+import TerminalArt from '@/components/TerminalArt.vue'
 import { useResource, safeLink, type Club } from '@/lib/club'
 import ActivityFeed from '@/components/ActivityFeed.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
@@ -15,7 +16,8 @@ function join() {
 }
 </script>
 <template>
-  <section class="paper-grid intro" aria-labelledby="club">
+  <section class="intro" data-light="scene" aria-labelledby="club">
+    <SignalBackdrop />
     <div class="wrap lead">
       <div class="pitch">
         <div class="hello" lang="en"><span aria-hidden="true">&gt;</span> Hello, World!</div>
@@ -27,12 +29,18 @@ function join() {
         </p>
         <Button size="lg" @click="join">加入协会<ArrowDown aria-hidden="true" /></Button>
       </div>
-      <img class="terminal" :src="terminal" alt="" width="580" height="440" fetchpriority="high" />
+      <TerminalArt class="terminal" />
     </div>
   </section>
   <ActivityFeed :channel="club?.channel" />
   <section aria-label="探索入口" class="wrap destinations">
-    <RouterLink v-for="item in directories" :key="item.to" :to="item.to" class="destination">
+    <RouterLink
+      v-for="item in directories"
+      :key="item.to"
+      :to="item.to"
+      class="destination"
+      data-light="card"
+    >
       <img :src="item.art" alt="" width="154" height="120" />
       <div>
         <h2>{{ item.title }}</h2>
@@ -74,14 +82,17 @@ function join() {
 </template>
 <style scoped>
 .intro {
-  border-bottom: 1px solid var(--color-line);
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  border-bottom: 1px solid #dbddd0;
 }
 .lead {
   display: grid;
   align-items: center;
   grid-template-columns: 1fr 1fr;
   gap: 24px;
-  padding-block: clamp(26px, 3vw, 48px);
+  padding-block: clamp(36px, 3.6vw, 54px);
 }
 .hello {
   display: flex;
@@ -98,7 +109,7 @@ function join() {
   letter-spacing: -0.045em;
   font-weight: 850;
   line-height: 1.25;
-  margin: 15px 0 18px;
+  margin: 13px 0 18px;
 }
 .pitch h1 span {
   display: inline-block;
@@ -115,13 +126,29 @@ function join() {
   text-wrap: pretty;
 }
 .pitch button {
-  gap: 18px;
+  gap: 22px;
+}
+.pitch button svg {
+  transition: transform 0.2s;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) and (min-width: 761px) and (forced-colors: none) {
+  .pitch button:hover svg {
+    transform: translateY(3px);
+  }
+  .intro[data-lit] h1 span {
+    animation: caret 1.25s steps(1) 2;
+  }
+  @keyframes caret {
+    50% {
+      opacity: 0.27;
+    }
+  }
 }
 .terminal {
   width: 100%;
   height: auto;
-  max-width: 476px;
-  justify-self: end;
+  max-width: 474px;
+  justify-self: center;
 }
 .destinations {
   display: grid;
@@ -138,8 +165,9 @@ function join() {
   background: #fffefa;
   border-radius: 12px;
   transition:
-    background-color 0.16s,
-    border-color 0.16s;
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
 }
 .destination img {
   width: 29%;
@@ -162,11 +190,22 @@ function join() {
 }
 .destination:hover,
 .destination:focus-visible {
-  background: #fff9ed;
-  border-color: #ac9b7e;
+  border-color: #bea27f;
 }
-.destination:hover .arrow {
-  transform: translateX(4px);
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (min-width: 761px) {
+  .destination:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -18px #54402849;
+  }
+  .destination:hover .arrow {
+    transform: translateX(5px);
+  }
+  .destination img {
+    transition: transform 0.24s ease-out;
+  }
+  .destination:hover img {
+    transform: rotate(-3deg) scale(1.035);
+  }
 }
 .join {
   padding: clamp(20px, 3vw, 36px);
@@ -174,6 +213,7 @@ function join() {
   border-left: 5px solid var(--color-primary);
 }
 .pitch {
+  z-index: 1;
   min-width: 0;
 }
 @media (max-width: 1023px) {
@@ -204,7 +244,7 @@ function join() {
     display: flex;
     flex-direction: column;
     padding: 34px 0 20px;
-    gap: 12px;
+    gap: 18px;
   }
   .pitch {
     max-width: 396px;
@@ -225,7 +265,7 @@ function join() {
     font-size: 17px;
   }
   .terminal {
-    width: min(72%, 260px);
+    width: min(74%, 270px);
   }
   .destinations {
     grid-template-columns: 1fr;

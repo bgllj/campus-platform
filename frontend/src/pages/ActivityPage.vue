@@ -38,7 +38,7 @@ const externalHost = computed(() => {
     <StatePanel v-else-if="!data || !a" class="sheet" kind="loading" title="正在加载活动…" />
     <div v-else class="grid min-w-0 gap-5">
       <article class="sheet min-w-0 overflow-hidden wrap-anywhere">
-        <header class="paper-grid editor-box border-b border-line">
+        <header data-light="card" class="paper-grid editor-box border-b border-line">
           <div class="mb-3 flex flex-wrap items-center gap-3">
             <span class="font-mono text-sm font-bold text-action">// 协会活动</span>
             <span class="badge" :data-open="data.state === 'open'">{{ labels[data.state] }}</span>

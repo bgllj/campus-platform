@@ -1,6 +1,13 @@
 # 计算机协会 · 阶段 5 开发报告
 
-**协会与活动已完成，等待验收。** 版本 0.5.0，需求基线 [V0.5](../PRD.md)。负责人确认扩展 Q8，站内简易表单与已核验的外部报名链接均可使用。阶段 6 尚未开始。
+**协会与活动功能已获认可，页面视觉调整待验收。** 版本 0.5.0，需求基线 [V0.5](../PRD.md)。负责人确认扩展 Q8，站内简易表单与已核验的外部报名链接均可使用。阶段 6 尚未开始。
+
+## 视觉修订与复验
+
+- 按负责人反馈调整首页和账号页的背景、指针和悬停细节。新增 SignalBackdrop、TerminalArt、PointerLight，沿用现有插图与真实活动数据。保留键盘焦点、触控静态布局和减少动态效果偏好。无新增依赖、后端改动或数据库迁移。
+- 从根目录检查开发数据库连通性。frontend 运行 npm ci、npm run lint、npm run format:check、npm run build、npm test、npm audit --audit-level=moderate 和 npm run test:e2e。严格类型、构建、格式和审计通过，26 项单元测试和 29 项浏览器测试全部通过。实库账号、报名与 CSV 回归通过。
+- 专项测试发现滚动后卡片高光被清除、切回正常动效后的第一次移动可能丢失。修复后完整复跑。另用 Chromium 检查 375、768、1280、1440 px 画面、强制颜色、滚动、窗口尺寸变化和停止移动后的轨迹回收。尚未使用真机或 Safari。
+- 复验入口为首页插图与最近活动卡片。用鼠标在左右两侧来回移动，再打开登录页检查输入框的文本光标。更多步骤见[验收矩阵](DEVELOPMENT.md)。
 
 ## 功能与验收
 
@@ -19,7 +26,7 @@
 | 前端 | frontend/src/pages 的 HomePage、ActivityPage、ClubAdmin 及 components 下的 ActivityFeed、ActivityEditor、ShareLink、SignupForm。lib/club.ts 处理北京时间和状态更新。 |
 | 契约及设计 | [OpenAPI](openapi.json) 共 19 条路径、24 个操作。同步更新需求、协作约定、架构、权限、状态、风险与测试方案。 |
 
-## 本地实测
+## 阶段 5 初版实测
 
 按独立用例统计共 88 项通过。开发环境使用本机 PostgreSQL、Mailpit 与 Chromium，浏览器测试使用一次性数据库。
 

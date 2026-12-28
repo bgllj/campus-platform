@@ -2,6 +2,7 @@
 import { ref, reactive, onMounted, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
+import SwipeDeck from '@/components/SwipeDeck.vue'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import { useAccount } from '@/lib/account'
@@ -34,6 +35,11 @@ const fields = [
   { key: 'schedule', name: '协作时间', limit: 200, hint: '例如每周六下午，线上协作两小时' },
 ] as const
 const blocked = computed(() => fields.find((f) => risky(draft[f.key])))
+const deck = ref<InstanceType<typeof SwipeDeck>>()
+const groups = [
+  { label: '招募内容', fields: fields.slice(0, 3) },
+  { label: '队伍设置', fields: fields.slice(3) },
+]
 const invalid = ref('')
 async function load() {
   if (!id) return
@@ -59,6 +65,10 @@ async function load() {
 onMounted(load)
 async function submit() {
   if (busy.value) return
+  if (deck.value?.hasNext) {
+    deck.value.show(1)
+    return
+  }
   const bad = fields.find((f) => !draft[f.key].trim() || risky(draft[f.key]))
   problem.value = ''
   invalid.value = ''
@@ -84,7 +94,10 @@ async function submit() {
   if (problem.value) {
     preview.value = false
     await nextTick()
-    document.getElementById(invalid.value)?.focus()
+    const control = document.getElementById(invalid.value)
+    const panel = control?.closest<HTMLElement>('[data-slide]')
+    if (panel) deck.value?.show(panel, true)
+    control?.focus()
     return
   }
   if (!preview.value) {
@@ -103,7 +116,7 @@ async function submit() {
 }
 </script>
 <template>
-  <div class="wrap page-section max-w-3xl">
+  <div class="wrap page-section max-w-3xl team-edit">
     <RouterLink
       class="inline-flex min-h-11 items-center text-action"
       :to="id ? '/teams/' + id : '/teams'"
@@ -113,7 +126,7 @@ async function submit() {
     <StatePanel v-if="error" kind="error" :title="error" :retry="load" />
     <StatePanel v-else-if="!loaded" kind="loading" title="正在加载…" />
     <form v-else class="sheet editor-box grid gap-5" novalidate @submit.prevent="submit">
-      <p class="text-sm text-muted">
+      <p class="text-sm text-muted" :class="{ 'hidden sm:block': !preview }">
         {{
           removed
             ? '当前已下架，修改后需要管理员复核才能恢复。'
@@ -123,57 +136,66 @@ async function submit() {
         }}
       </p>
       <template v-if="!preview">
-        <label class="editor-field"
-          >招募类别<select class="editor-control" v-model="draft.category">
-            <option v-for="(title, k) in categories" :key="k" :value="k">{{ title }}</option>
-          </select></label
-        >
-        <label class="editor-field" v-for="field in fields" :key="field.key"
-          >{{ field.name }}
-          <textarea
-            v-if="field.key === 'tasks'"
-            :id="field.key"
-            rows="5"
-            required
-            :aria-invalid="invalid === field.key"
-            class="editor-control"
-            :maxlength="field.limit"
-            :placeholder="field.hint"
-            v-model="draft[field.key]"
-          />
-          <input
-            v-else
-            :id="field.key"
-            required
-            class="editor-control"
-            :aria-invalid="invalid === field.key"
-            :maxlength="field.limit"
-            :placeholder="field.hint"
-            v-model="draft[field.key]"
-          />
-        </label>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <label class="editor-field"
-            >总容量（含队长）<input
-              id="capacity"
-              class="editor-control"
-              type="number"
-              min="2"
-              max="100"
-              required
-              :aria-invalid="invalid === 'capacity'"
-              v-model.number="draft.capacity"
-          /></label>
-          <label class="editor-field"
-            >截止时间（北京时间）<input
-              id="deadline"
-              class="editor-control"
-              type="datetime-local"
-              required
-              :aria-invalid="invalid === 'deadline'"
-              v-model="draft.deadline"
-          /></label>
-        </div>
+        <SwipeDeck ref="deck" label="编辑招募">
+          <div
+            v-for="(group, index) in groups"
+            :key="group.label"
+            :data-slide="group.label"
+            class="grid gap-2.5 p-1 sm:contents"
+          >
+            <label v-if="index === 0" class="editor-field"
+              >招募类别<select class="editor-control" v-model="draft.category">
+                <option v-for="(title, k) in categories" :key="k" :value="k">{{ title }}</option>
+              </select></label
+            >
+            <label class="editor-field" v-for="field in group.fields" :key="field.key"
+              >{{ field.name }}
+              <textarea
+                v-if="field.key === 'tasks'"
+                :id="field.key"
+                rows="5"
+                required
+                :aria-invalid="invalid === field.key"
+                class="editor-control"
+                :maxlength="field.limit"
+                :placeholder="field.hint"
+                v-model="draft[field.key]"
+              />
+              <input
+                v-else
+                :id="field.key"
+                required
+                class="editor-control"
+                :aria-invalid="invalid === field.key"
+                :maxlength="field.limit"
+                :placeholder="field.hint"
+                v-model="draft[field.key]"
+              />
+            </label>
+            <div v-if="index === 1" class="grid gap-3 sm:gap-4 sm:grid-cols-2">
+              <label class="editor-field"
+                >总容量（含队长）<input
+                  id="capacity"
+                  class="editor-control"
+                  type="number"
+                  min="2"
+                  max="100"
+                  required
+                  :aria-invalid="invalid === 'capacity'"
+                  v-model.number="draft.capacity"
+              /></label>
+              <label class="editor-field"
+                >截止时间（北京时间）<input
+                  id="deadline"
+                  class="editor-control"
+                  type="datetime-local"
+                  required
+                  :aria-invalid="invalid === 'deadline'"
+                  v-model="draft.deadline"
+              /></label>
+            </div>
+          </div>
+        </SwipeDeck>
         <p class="text-sm" :class="blocked ? 'text-destructive' : 'text-muted'">{{ warning }}</p>
       </template>
       <div v-else class="grid gap-4">
@@ -183,11 +205,13 @@ async function submit() {
           <strong class="block">{{ f.name }}</strong>{{ draft[f.key] }}
         </p>
       </div>
-      <p>现有 {{ count }} 人 · 还缺 {{ Math.max(0, (draft.capacity || 0) - count) }} 人</p>
+      <p :class="{ 'hidden sm:block': deck?.hasNext }">
+        现有 {{ count }} 人 · 还缺 {{ Math.max(0, (draft.capacity || 0) - count) }} 人
+      </p>
       <FeedbackNote :problem="problem" />
       <div class="flex flex-wrap gap-3">
         <Button type="submit" :disabled="busy">{{
-          preview ? (id ? '确认保存' : '确认发布') : '预览招募'
+          preview ? (id ? '确认保存' : '确认发布') : deck?.hasNext ? '下一步' : '预览招募'
         }}</Button>
         <Button
           v-if="preview"
@@ -201,3 +225,41 @@ async function submit() {
     </form>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 639px) {
+  .team-edit {
+    padding-block: 4px 12px;
+  }
+  .team-edit h1 {
+    font-size: 24px;
+    margin-bottom: 9px;
+  }
+  .team-edit > a {
+    font-size: 14px;
+  }
+  .team-edit form {
+    gap: 10px;
+    padding: 0 12px 14px;
+  }
+  .team-edit .editor-field {
+    gap: 3px;
+    font-size: 15px;
+  }
+  .team-edit textarea {
+    height: 76px;
+  }
+  .team-edit button[type='submit'] {
+    flex: 1;
+  }
+  .team-edit :deep(.swipe-tabs) {
+    margin-bottom: 7px;
+  }
+  .team-edit #review {
+    margin-top: 16px;
+  }
+  .team-edit form > p:first-child:not(.hidden) {
+    padding-top: 14px;
+  }
+}
+</style>

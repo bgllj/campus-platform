@@ -18,21 +18,34 @@ for (const width of [375, 1280]) {
     }
     const events = page.locator('#activities')
     const explore = page.getByRole('region', { name: '探索入口' })
-    const feed = (await events.boundingBox())!
-    const directory = (await explore.boundingBox())!
     if (width >= 1024) {
+      const feed = (await events.boundingBox())!
+      const directory = (await explore.boundingBox())!
       expect(directory.x).toBeGreaterThan(feed.x + feed.width)
       expect(directory.y).toBeCloseTo(feed.y)
       await expect(explore.getByRole('link').last()).toBeInViewport({ ratio: 1 })
     } else {
-      expect(directory.y).toBeGreaterThanOrEqual(feed.y + feed.height)
+      await expect(page.locator('.explore')).toBeHidden()
+      await page.getByRole('button', { name: '加入协会' }).click()
+      await expect(page.locator('#join')).toBeFocused()
+      await expect(page.getByRole('button', { name: '入会指南' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
     }
     const browse = page.getByRole('link', { name: '浏览活动' })
     await browse.focus()
     await page.keyboard.press('Enter')
-    await expect(events).toBeFocused()
-    await expect(page.locator('#events-title')).toBeInViewport()
-    await explore.getByRole('link', { name: /找工具/ }).click()
+    if (width >= 1024) {
+      await expect(events).toBeFocused()
+      await expect(page.locator('#events-title')).toBeInViewport()
+      await explore.getByRole('link', { name: /找工具/ }).click()
+    } else {
+      const first = events.locator('[data-slide]').first()
+      await expect(first).toBeFocused()
+      await expect(first).toBeInViewport()
+      await nav.getByRole('link', { name: '找工具' }).click()
+    }
     await expect(nav.getByRole('link', { name: '找工具' })).toHaveAttribute('aria-current', 'page')
   })
 }

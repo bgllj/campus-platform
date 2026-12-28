@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SwipeDeck from '@/components/SwipeDeck.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Search } from '@lucide/vue'
@@ -40,9 +41,9 @@ const { rows, more, problem, load, loading } = useList<Team>(
 )
 </script>
 <template>
-  <div class="wrap page-section">
+  <div class="wrap page-section teams-index">
     <TeamLinks />
-    <div class="mt-5 mb-7 flex flex-wrap items-center justify-between gap-4">
+    <div class="teams-heading mt-5 mb-7 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1>{{ mine ? '我的队伍' : '找队友' }}</h1>
         <p class="mt-2 text-muted">
@@ -53,7 +54,7 @@ const { rows, more, problem, load, loading } = useList<Team>(
         ><RouterLink to="/teams/new"><Plus aria-hidden="true" />发起招募</RouterLink></Button
       >
     </div>
-    <div v-if="!mine" class="mb-7 grid gap-4">
+    <div v-if="!mine" class="team-filter mb-7 grid gap-4">
       <form role="search" class="flex max-w-2xl gap-2" @submit.prevent="filter()">
         <input
           v-model="text"
@@ -92,8 +93,13 @@ const { rows, more, problem, load, loading } = useList<Team>(
       :retry="load"
     />
     <StatePanel v-else-if="loading" kind="loading" title="正在查找队伍…" />
-    <div v-else-if="rows.length" class="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      <TeamCard v-for="team in rows" :team="team" :mine="mine" :key="team.id" />
+    <div
+      v-else-if="rows.length"
+      class="team-results grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      <SwipeDeck label="队伍列表">
+        <TeamCard data-slide="" v-for="team in rows" :team="team" :mine="mine" :key="team.id"
+      /></SwipeDeck>
     </div>
     <StatePanel
       v-else
@@ -111,3 +117,55 @@ const { rows, more, problem, load, loading } = useList<Team>(
     <Pager v-model="page" class="mt-5" :more="more" />
   </div>
 </template>
+<style scoped>
+@media (max-width: 639px) {
+  .teams-index {
+    padding-block: 6px 12px;
+  }
+  .teams-heading {
+    margin: 8px 0 15px;
+    gap: 6px;
+  }
+  .teams-heading h1 {
+    font-size: 25px;
+  }
+  .teams-heading p {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  .teams-heading > div {
+    display: contents;
+  }
+  .teams-heading p {
+    order: 3;
+    width: 100%;
+    margin: 0;
+  }
+  .teams-heading a {
+    padding-inline: 14px;
+    font-size: 14px;
+  }
+  .team-filter {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .team-filter form button {
+    padding-inline: 14px;
+  }
+  .team-filter > div {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .team-filter > div button {
+    padding-inline: clamp(7px, 2.4vw, 12px);
+    flex-shrink: 0;
+  }
+  .team-results {
+    display: block;
+  }
+  .team-results :deep([data-slide]) {
+    padding: 20px;
+    gap: 18px;
+  }
+}
+</style>

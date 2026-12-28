@@ -11,6 +11,7 @@ import {
 } from '@/lib/teams'
 import { beijing } from '@/lib/club'
 import { Button } from '@/components/ui/button'
+import SwipeDeck from '@/components/SwipeDeck.vue'
 import TeamLinks from '@/components/teams/TeamLinks.vue'
 import Pager from '@/components/teams/TeamPager.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
@@ -57,9 +58,9 @@ function older() {
 }
 </script>
 <template>
-  <div class="wrap page-section max-w-3xl">
+  <div class="wrap page-section max-w-3xl inbox">
     <TeamLinks />
-    <h1 class="mt-5 mb-7">{{ route.meta.title }}</h1>
+    <h1 class="mt-2 mb-4 sm:mt-5 sm:mb-7">{{ route.meta.title }}</h1>
     <FeedbackNote :problem="failure" :message="message" />
     <StatePanel v-if="problem" kind="error" :title="problem" :retry="load" />
     <StatePanel v-else-if="loading" kind="loading" title="正在加载…" />
@@ -70,68 +71,82 @@ function older() {
       :title="notices ? '暂无通知' : apps ? '还没有提交申请' : '暂无举报记录'"
     />
     <div v-else class="grid gap-4">
-      <article
-        v-for="item in rows"
-        :key="item.id"
-        class="sheet editor-box grid gap-3 wrap-anywhere"
+      <component
+        :is="notices ? 'div' : SwipeDeck"
+        :class="{ contents: notices }"
+        :label="notices ? undefined : apps ? '申请记录' : '举报记录'"
       >
-        <template v-if="'kind' in item">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-lg">{{ labels[item.kind] ?? '队伍状态更新' }}</h2>
-            <span class="text-sm" :class="item.seen ? 'text-muted' : 'text-action'">{{
-              item.seen ? '已读' : '未读'
+        <article
+          :data-slide="notices ? undefined : ''"
+          v-for="item in rows"
+          :key="item.id"
+          class="sheet editor-box grid gap-3 wrap-anywhere"
+        >
+          <template v-if="'kind' in item">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 class="text-lg">{{ labels[item.kind] ?? '队伍状态更新' }}</h2>
+              <span class="text-sm" :class="item.seen ? 'text-muted' : 'text-action'">{{
+                item.seen ? '已读' : '未读'
+              }}</span>
+            </div>
+            <span v-if="['removed', 'dissolved', 'cancelled'].includes(item.kind)">{{
+              item.title
             }}</span>
-          </div>
-          <span v-if="['removed', 'dissolved', 'cancelled'].includes(item.kind)">{{
-            item.title
-          }}</span>
-          <RouterLink v-else class="text-action" :to="'/teams/' + item.team_id">{{
-            item.title
-          }}</RouterLink>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <time class="text-sm text-muted">{{ beijing(item.created_at) }}</time>
-            <Button
-              v-if="!item.seen"
-              size="sm"
-              variant="outline"
-              :disabled="busy"
-              @click="read(item)"
-              >标为已读</Button
+            <RouterLink
+              v-else
+              class="text-action"
+              :to="
+                '/teams/' +
+                item.team_id +
+                (['application', 'approved', 'captain'].includes(item.kind) ? '#apply' : '')
+              "
+              >{{ item.title }}</RouterLink
             >
-          </div>
-        </template>
-        <template v-else-if="'intro' in item">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <time class="text-sm text-muted">{{ beijing(item.created_at) }}</time>
+              <Button
+                v-if="!item.seen"
+                size="sm"
+                variant="outline"
+                :disabled="busy"
+                @click="read(item)"
+                >标为已读</Button
+              >
+            </div>
+          </template>
+          <template v-else-if="'intro' in item">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 class="text-lg">
+                <RouterLink class="text-action" :to="'/teams/' + item.team_id">{{
+                  item.title
+                }}</RouterLink>
+              </h2>
+              <span class="badge">{{ decision[item.state] }}</span>
+            </div>
+            <p>介绍 · {{ item.intro }}</p>
+            <p>技能 · {{ item.skills }}</p>
+            <p>理由 · {{ item.reason }}</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <time class="text-sm text-muted">{{ beijing(item.created_at) }}</time>
+              <Button
+                v-if="item.state === 'pending'"
+                size="sm"
+                variant="outline"
+                :disabled="busy"
+                @click="withdraw(item)"
+                >撤回申请</Button
+              >
+            </div>
+          </template>
+          <template v-else>
             <h2 class="text-lg">
-              <RouterLink class="text-action" :to="'/teams/' + item.team_id">{{
-                item.title
-              }}</RouterLink>
+              {{ item.comment_id ? '违规评论' : '违规招募' }} · {{ item.explanation }}
             </h2>
-            <span class="badge">{{ decision[item.state] }}</span>
-          </div>
-          <p>介绍 · {{ item.intro }}</p>
-          <p>技能 · {{ item.skills }}</p>
-          <p>理由 · {{ item.reason }}</p>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <time class="text-sm text-muted">{{ beijing(item.created_at) }}</time>
-            <Button
-              v-if="item.state === 'pending'"
-              size="sm"
-              variant="outline"
-              :disabled="busy"
-              @click="withdraw(item)"
-              >撤回申请</Button
-            >
-          </div>
-        </template>
-        <template v-else>
-          <h2 class="text-lg">
-            {{ item.comment_id ? '违规评论' : '违规招募' }} · {{ item.explanation }}
-          </h2>
-          <p>{{ item.outcome ?? '等待处理' }}</p>
-          <p class="text-sm text-muted">举报编号 · {{ item.id }}</p>
-        </template>
-      </article>
+            <p>{{ item.outcome ?? '等待处理' }}</p>
+            <p class="text-sm text-muted">举报编号 · {{ item.id }}</p>
+          </template>
+        </article>
+      </component>
     </div>
     <Pager v-if="!notices" class="mt-5" v-model="page" :more="more" />
     <div v-else-if="cursors.length || more" class="mt-5 flex justify-center gap-3">

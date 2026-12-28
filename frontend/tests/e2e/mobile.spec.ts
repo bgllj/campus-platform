@@ -1,0 +1,130 @@
+import { test, expect, type Page } from '@playwright/test'
+import { audit, login, register } from './accounts'
+
+test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } })
+
+async function swipe(page: Page, direction: 'left' | 'right') {
+  const box = (await page.locator('.swipe-rail').boundingBox())!
+  const session = await page.context().newCDPSession(page)
+  try {
+    for (let n = 0; n <= 10; n++) {
+      const fraction = 0.15 + 0.07 * n
+      await session.send('Input.dispatchTouchEvent', {
+        type: n === 0 ? 'touchStart' : 'touchMove',
+        touchPoints: [
+          {
+            x: box.x + box.width * (direction === 'left' ? 1 - fraction : fraction),
+            y: box.y + box.height / 2,
+          },
+        ],
+      })
+      await page.waitForTimeout(16)
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
+    await session.detach()
+  }
+}
+
+async function withCards(page: Page) {
+  const now = new Date().toISOString()
+  const deadline = new Date(Date.now() + 86400000).toISOString()
+  await page.route('**/api/v1/activities', (r) =>
+    r.fulfill({ json: { data: { items: [], retrospective: false } } }),
+  )
+  await page.route('**/api/v1/teams?**', (r) =>
+    r.fulfill({
+      json: {
+        data: [1, 2, 3].map((n) => ({
+          id: 'ae052bdd-430a-40ad-9dd4-d44b80d2701' + n,
+          title: '招募示例 ' + n,
+          category: 'project',
+          state: 'open',
+          vacancies: 2,
+          deadline,
+          skills: '前端设计',
+          schedule: '周末',
+        })),
+        meta: { has_more: false, as_of: now },
+      },
+    }),
+  )
+  await page.goto('/')
+  await expect(page.locator('.team-cards [data-slide]')).toHaveCount(3)
+  await expect(page.getByText('近期活动筹备中')).toBeInViewport()
+}
+
+test('手机左右滑动逐项停靠、跨区跳转、箭头和桌面切换', async ({ page }) => {
+  await withCards(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const visible = async (title: string) => {
+    await expect(
+      page.getByText(title, { exact: true }).locator('xpath=ancestor-or-self::*[@data-slide][1]'),
+    ).toBeInViewport({ ratio: 0.999 })
+    await expect(page.locator('[data-slide]:not([inert])')).toHaveCount(1)
+    expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0])
+  }
+  await swipe(page, 'left')
+  await visible('招募示例 1')
+  await expect(button('最新招募')).toHaveAttribute('aria-pressed', 'true')
+  await swipe(page, 'left')
+  await visible('招募示例 2')
+  await swipe(page, 'right')
+  await visible('招募示例 1')
+  await button('下一项，协会动态').tap()
+  await visible('招募示例 2')
+  await button('入会指南').tap()
+  await expect(page.locator('#join')).toBeInViewport({ ratio: 0.999 })
+  await button('近期活动').tap()
+  await visible('近期活动筹备中')
+  await audit(page)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(page.locator('[inert]')).toHaveCount(0)
+  await expect(page.locator('.swipe-tabs')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '探索入口' })).toBeVisible()
+  await expect(page.locator('.swipe-rail')).not.toHaveAttribute('style', /height/)
+})
+
+test('窄屏招募列表支持键盘、减少动态效果和触摸操作', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 320, height: 667 })
+  await withCards(page)
+  const rail = page.locator('.swipe-rail')
+  await rail.press('End')
+  await expect(page.locator('#join')).toBeInViewport()
+  await rail.press('Home')
+  await expect(page.getByText('近期活动筹备中')).toBeInViewport()
+  await page.goto('/teams')
+  await expect(page.getByText('招募示例 1')).toBeInViewport()
+  await rail.press('ArrowRight')
+  await expect(page.getByText('招募示例 2')).toBeInViewport()
+  await swipe(page, 'right')
+  await expect(page.getByText('招募示例 1')).toBeInViewport({ ratio: 1 })
+  await audit(page)
+})
+
+test('手机发起招募保留草稿并把焦点移回首个无效字段', async ({ page }) => {
+  const user = await register(page, '表单体验同学')
+  await page.goto('/teams/new')
+  await login(page, user)
+  const next = page.getByRole('button', { name: '下一步' })
+  await expect(next).toBeInViewport({ ratio: 1 })
+  await page.getByLabel('招募标题').fill('社团作品集')
+  await next.click()
+  await page.getByLabel('协作时间').fill('周六')
+  await page.getByRole('button', { name: '预览招募' }).click()
+  await expect(page.getByLabel('所需技能')).toBeFocused()
+  await expect(page.getByLabel('招募标题')).toHaveValue('社团作品集')
+  await page.getByLabel('所需技能').fill('版式设计')
+  await page.getByLabel('任务与分工').fill('整理和编排作品')
+  await next.click()
+  await expect(page.getByLabel('协作时间')).toHaveValue('周六')
+  await page
+    .getByLabel('截止时间')
+    .fill(new Date(Date.now() + 86400000).toISOString().slice(0, 10) + 'T20:00')
+  await audit(page)
+  await page.getByRole('button', { name: '预览招募' }).click()
+  await expect(page.getByRole('heading', { name: '发布预览' })).toBeFocused()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(page.getByLabel('所需技能')).toHaveValue('版式设计')
+})

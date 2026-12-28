@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SwipeDeck from '@/components/SwipeDeck.vue'
 import { ref } from 'vue'
 import { ArrowRight, ArrowUpRight, ArrowDown } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -9,9 +10,21 @@ import { useResource, safeLink, type Club } from '@/lib/club'
 import ActivityFeed from '@/components/ActivityFeed.vue'
 import LatestTeams from '@/components/teams/LatestTeams.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
+const deck = ref<InstanceType<typeof SwipeDeck>>()
+function browse(e: MouseEvent) {
+  if (!window.matchMedia('(max-width:639px)').matches) return
+  e.preventDefault()
+  deck.value?.show(0, true)
+  const el = document.querySelector<HTMLElement>('#activities [data-slide]')
+  if (el) {
+    el.tabIndex = -1
+    el.focus({ preventScroll: true })
+  }
+}
 const info = ref<HTMLElement>()
 const { data: club, error, load } = useResource<Club>('/api/v1/club')
 function join() {
+  if (info.value) deck.value?.show(info.value, true)
   info.value?.focus({ preventScroll: true })
   info.value?.scrollIntoView({ block: 'center' })
 }
@@ -30,65 +43,70 @@ function join() {
         </p>
         <div class="shortcuts">
           <Button size="lg" @click="join">加入协会<ArrowUpRight aria-hidden="true" /></Button>
-          <a class="browse" href="#activities">浏览活动<ArrowDown aria-hidden="true" /></a>
+          <a class="browse" @click="browse" href="#activities"
+            >浏览活动<ArrowDown aria-hidden="true"
+          /></a>
         </div>
       </div>
       <FlowArt class="art" />
     </div>
   </section>
-  <div class="wrap overview">
-    <ActivityFeed :channel="club?.channel" />
-    <section aria-labelledby="explore-title">
-      <h2 class="section-title mb-4" id="explore-title">探索入口</h2>
-      <div class="destinations">
-        <RouterLink
-          v-for="item in directories"
-          :key="item.to"
-          :to="item.to"
-          class="sheet destination"
-          data-light="card"
-        >
-          <img :src="item.art" alt="" width="56" height="56" />
-          <div>
-            <h3>{{ item.title }}</h3>
-            <p>{{ item.description }}</p>
-          </div>
-          <ArrowRight class="arrow" aria-hidden="true" />
-        </RouterLink>
-      </div>
+  <SwipeDeck ref="deck" label="协会动态" class="home-deck">
+    <div class="wrap overview">
+      <ActivityFeed :channel="club?.channel" />
+      <section class="explore" aria-labelledby="explore-title">
+        <h2 class="section-title mb-4" id="explore-title">探索入口</h2>
+        <div class="destinations">
+          <RouterLink
+            v-for="item in directories"
+            :key="item.to"
+            :to="item.to"
+            class="sheet destination"
+            data-light="card"
+          >
+            <img :src="item.art" alt="" width="56" height="56" />
+            <div>
+              <h3>{{ item.title }}</h3>
+              <p>{{ item.description }}</p>
+            </div>
+            <ArrowRight class="arrow" aria-hidden="true" />
+          </RouterLink>
+        </div>
+      </section>
+    </div>
+    <LatestTeams />
+    <section
+      id="join"
+      data-slide="入会指南"
+      ref="info"
+      class="wrap sheet join wrap-anywhere"
+      tabindex="-1"
+      aria-labelledby="join-title"
+    >
+      <h2 id="join-title" class="mb-3">{{ club?.recruiting ? '加入协会' : '了解下次招新' }}</h2>
+      <StatePanel
+        v-if="error"
+        kind="error"
+        title="协会资料加载失败"
+        :description="error"
+        :retry="load"
+      />
+      <template v-else-if="club">
+        <p class="whitespace-pre-line">{{ club.steps }}</p>
+        <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span class="font-semibold">{{ club.channel }}</span>
+          <Button v-if="safeLink(club.channel_url)" as-child variant="outline"
+            ><a :href="safeLink(club.channel_url)" target="_blank" rel="noopener noreferrer"
+              >查看官方通知<ArrowUpRight aria-hidden="true" /></a
+          ></Button>
+        </div>
+        <p class="mt-3 text-sm text-muted">
+          网站账号和协会会员身份相互独立。请勿提交学号或身份证号。
+        </p>
+      </template>
+      <p v-else role="status">正在加载入会说明…</p>
     </section>
-  </div>
-  <LatestTeams />
-  <section
-    id="join"
-    ref="info"
-    class="wrap sheet join wrap-anywhere"
-    tabindex="-1"
-    aria-labelledby="join-title"
-  >
-    <h2 id="join-title" class="mb-3">{{ club?.recruiting ? '加入协会' : '了解下次招新' }}</h2>
-    <StatePanel
-      v-if="error"
-      kind="error"
-      title="协会资料加载失败"
-      :description="error"
-      :retry="load"
-    />
-    <template v-else-if="club">
-      <p class="whitespace-pre-line">{{ club.steps }}</p>
-      <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span class="font-semibold">{{ club.channel }}</span>
-        <Button v-if="safeLink(club.channel_url)" as-child variant="outline"
-          ><a :href="safeLink(club.channel_url)" target="_blank" rel="noopener noreferrer"
-            >查看官方通知<ArrowUpRight aria-hidden="true" /></a
-        ></Button>
-      </div>
-      <p class="mt-3 text-sm text-muted">
-        网站账号和协会会员身份相互独立。请勿提交学号或身份证号。
-      </p>
-    </template>
-    <p v-else role="status">正在加载入会说明…</p>
-  </section>
+  </SwipeDeck>
 </template>
 <style scoped>
 .intro {
@@ -307,47 +325,105 @@ function join() {
     width: 20px;
   }
 }
+
 @media (max-width: 639px) {
   .lead {
-    display: flex;
-    flex-direction: column;
-    padding: 40px 0 20px;
-    gap: 18px;
-  }
-  .shortcuts {
-    justify-content: center;
+    display: block;
+    position: relative;
+    padding-block: clamp(16px, 3.6svh, 36px) clamp(16px, 3svh, 28px);
   }
   .pitch {
-    max-width: 396px;
-    text-align: center;
-  }
-  .pitch p {
-    margin: 0 auto 20px;
-    font-size: 15px;
-    line-height: 1.8;
-    max-width: 322px;
-  }
-  .pitch h1 {
-    margin: 10px 0 12px;
-    font-size: clamp(40px, 12vw, 56px);
+    position: relative;
   }
   .hello {
-    justify-content: center;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .hello span {
+    width: 20px;
+  }
+  .pitch h1 {
+    font-size: clamp(30px, 8.8vw, 46px);
+    margin: 9px 0 13px;
+    line-height: 1.23;
+  }
+  .pitch p {
     font-size: 14px;
+    line-height: 1.65;
+    margin-bottom: 16px;
+    color: #47516b;
   }
   .art {
-    width: min(75%, 280px);
+    position: absolute;
+    right: -1%;
+    top: clamp(8px, 2.5svh, 24px);
+    width: min(40%, 162px);
   }
-  .destinations {
-    grid-template-columns: 1fr;
-    gap: 12px;
+  .shortcuts {
+    gap: 22px;
   }
-  .destination {
-    padding: 16px;
-    gap: 14px;
+  .pitch button {
+    font-size: 15px;
+    min-height: 44px;
+    padding: 8px 17px;
   }
-  .destination img {
-    width: 42px;
+  .browse {
+    font-size: 14px;
+    gap: 6px;
+    min-height: 44px;
+  }
+  .browse svg {
+    width: 16px;
+  }
+  .overview {
+    display: contents;
+  }
+  .explore {
+    display: none;
+  }
+  .home-deck {
+    width: calc(100% - 32px);
+    margin: clamp(8px, 2svh, 20px) auto 0;
+  }
+  .home-deck .join {
+    padding: 18px;
+  }
+  .home-deck .join h2 {
+    font-size: 19px;
+  }
+  .join p {
+    font-size: 14px;
+  }
+  .home-deck :deep(.swipe-tabs) {
+    justify-content: flex-start;
+    gap: 24px;
+  }
+  .home-deck :deep(.swipe-tabs button) {
+    flex: none;
+    font-size: 16px;
+  }
+  .home-deck :deep(.swipe-tabs button[aria-pressed='true']::after) {
+    width: 100%;
+  }
+}
+@media (max-width: 639px) and (max-height: 720px) {
+  .lead {
+    padding-block: 14px;
+  }
+  .pitch h1 {
+    margin: 6px 0 8px;
+  }
+  .pitch p {
+    margin-bottom: 9px;
+  }
+  .art {
+    top: 5px;
+  }
+  .home-deck {
+    margin-top: 3px;
+  }
+  .home-deck :deep(.swipe-tabs) {
+    margin-bottom: 9px;
   }
 }
 </style>

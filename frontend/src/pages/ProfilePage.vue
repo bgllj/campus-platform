@@ -133,4 +133,23 @@ async function act(action: 'save' | 'logout') {
     grid-template-columns: 1fr 1.9fr;
   }
 }
+@media (max-width: 639px) {
+  .profile-layout {
+    gap: 12px;
+    padding-block: 16px;
+  }
+  .profile-layout h1 {
+    font-size: 25px;
+  }
+  .profile-layout form {
+    padding: 16px;
+    gap: 15px;
+  }
+  .profile-layout form > div:first-child {
+    padding-bottom: 14px;
+  }
+  .profile-layout .mt-4 {
+    margin-top: 4px;
+  }
+}
 </style>

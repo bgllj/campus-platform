@@ -126,7 +126,7 @@ main:focus {
     scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom));
   }
   .site-footer > .wrap {
-    padding-block: 8px;
+    padding-block: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -286,5 +286,73 @@ textarea.editor-control {
   .event-link:active {
     transform: translateY(0);
     box-shadow: none;
+  }
+}
+@media (max-width: 639px) {
+  .mobile-detail {
+    padding-block: 4px 8px;
+  }
+  .mobile-detail > a:first-child {
+    margin-bottom: 0;
+    font-size: 14px;
+  }
+  .mobile-detail .swipe-tabs {
+    margin-bottom: 10px;
+  }
+  .mobile-detail article.editor-box {
+    gap: 8px;
+  }
+  .mobile-detail .editor-box {
+    padding: 15px;
+    gap: 12px;
+  }
+  .mobile-detail h1 {
+    font-size: 22px;
+  }
+  .mobile-detail h1.team-context {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .mobile-detail h2 {
+    font-size: 18px;
+  }
+  .mobile-detail h2.mb-2 {
+    margin-bottom: 3px;
+    font-size: 16px;
+  }
+  .mobile-detail .py-4 {
+    padding-block: 8px;
+  }
+  .mobile-detail .activity-cover ul {
+    margin-top: 12px;
+    gap: 6px;
+  }
+  .mobile-detail .editor-box > form {
+    gap: 10px;
+  }
+  .mobile-detail .editor-box p:not(.text-sm) {
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .mobile-detail .editor-field {
+    gap: 4px;
+  }
+  .mobile-detail .editor-field textarea[rows='2'] {
+    min-height: 54px;
+    height: 60px;
+    padding-block: 6px;
+  }
+  .inbox {
+    padding-block: 8px 16px;
+  }
+  .inbox .editor-box {
+    padding: 12px 15px;
+    gap: 6px;
+  }
+  .inbox h1 {
+    font-size: 26px;
+  }
+  .inbox h2 {
+    font-size: 16px;
   }
 }

@@ -3,7 +3,9 @@ import { useAccount } from '@/lib/account'
 const account = useAccount()
 </script>
 <template>
-  <div class="flex flex-wrap gap-x-5 text-sm font-semibold text-muted">
+  <div
+    class="flex overflow-x-auto whitespace-nowrap sm:flex-wrap gap-x-4 sm:gap-x-5 text-sm font-semibold text-muted"
+  >
     <RouterLink
       class="inline-flex min-h-11 items-center hover:text-action"
       v-for="(title, path) in {

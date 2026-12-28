@@ -15,6 +15,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
       <span v-if="data?.items.length" class="text-sm text-muted">北京时间</span>
     </div>
     <StatePanel
+      data-slide="近期活动"
       v-if="error"
       class="sheet"
       kind="error"
@@ -22,8 +23,14 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
       :description="error"
       :retry="load"
     />
-    <div v-else-if="!data" class="sheet p-6 text-muted" role="status">正在加载活动…</div>
-    <div v-else-if="!data.items.length" class="sheet flex wrap-anywhere items-center gap-5 p-6">
+    <div data-slide="近期活动" v-else-if="!data" class="sheet p-6 text-muted" role="status">
+      正在加载活动…
+    </div>
+    <div
+      data-slide="近期活动"
+      v-else-if="!data.items.length"
+      class="sheet flex wrap-anywhere items-center gap-5 p-6"
+    >
       <ClubIcon name="calendar" class="size-9 shrink-0 text-action" />
       <div>
         <p class="text-lg font-bold">近期活动筹备中</p>
@@ -34,6 +41,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
       <article
         v-for="{ activity: a, id, state } in data.items"
         :key="id"
+        :data-slide="data.retrospective ? '往期回顾' : '近期活动'"
         class="event-row"
         data-light="card"
       >
@@ -47,6 +55,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
             <span class="badge" :data-open="state === 'open' && !data.retrospective">{{
               data.retrospective ? '已结束' : labels[state]
             }}</span>
+            <span class="mobile-time">北京时间</span>
           </div>
           <div class="details">
             <span><Clock3 aria-hidden="true" />{{ displayDate(a.starts_at, a.ends_at) }}</span>
@@ -60,6 +69,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
             </p>
           </template>
         </div>
+
         <div class="actions">
           <RouterLink :to="'/activities/' + id" class="event-link"
             >{{ data.retrospective ? '查看回顾' : state === 'open' ? '查看并报名' : '查看详情'
@@ -189,6 +199,74 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
   }
   .event-link {
     padding-inline: 13px;
+  }
+}
+
+.mobile-time {
+  display: none;
+}
+@media (max-width: 639px) {
+  .activities,
+  .event-list {
+    display: contents;
+  }
+  .activities > div:first-child {
+    display: none;
+  }
+  .event-row {
+    position: relative;
+    display: block;
+    background: white;
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .calendar {
+    display: none;
+  }
+  .event-row h3 {
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  .details {
+    font-size: 14px;
+    row-gap: 3px;
+    margin-top: 9px;
+    column-gap: 14px;
+  }
+  .details span {
+    min-width: 0;
+  }
+  .details svg {
+    width: 15px;
+    height: 16px;
+  }
+  .event-row p {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .actions {
+    gap: 16px;
+    margin-top: 12px;
+  }
+  .event-link {
+    font-size: 14px;
+    padding: 8px 14px;
+  }
+  .mobile-time {
+    display: block;
+    font-size: 12px;
+    color: var(--color-muted);
+    margin-left: auto;
+  }
+}
+@media (max-width: 639px) and (max-height: 720px) {
+  .event-row {
+    padding: 12px 14px;
+  }
+  .details,
+  .actions {
+    margin-top: 6px;
   }
 }
 </style>

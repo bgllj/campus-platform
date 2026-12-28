@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useResource, beijing } from '@/lib/club'
 import { useList, type Member, type Application, type Team, useTeamWrite } from '@/lib/teams'
 import { Button } from '@/components/ui/button'
+import SwipeDeck from '@/components/SwipeDeck.vue'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import Pager from './TeamPager.vue'
@@ -45,13 +46,13 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
 }
 </script>
 <template>
-  <section class="sheet editor-box grid gap-5">
+  <section class="roster sheet editor-box grid gap-5">
     <h2>{{ captain ? '管理队伍' : '队伍成员' }}</h2>
     <p class="text-sm text-muted">
       已加入 {{ team.member_count }} /
       {{ team.capacity }} 人。专属群聊房间已创建，实时聊天将在下一阶段开放。
     </p>
-    <div class="flex flex-wrap gap-2">
+    <div class="roster-controls flex flex-wrap gap-2">
       <template v-if="captain">
         <Button variant="outline" as-child
           ><RouterLink :to="'/teams/' + team.id + '/edit'">编辑招募</RouterLink></Button
@@ -110,21 +111,45 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
       />
       <p v-else-if="apps.loading.value" role="status">加载申请…</p>
       <p v-else-if="!apps.rows.value.length" class="text-muted">暂无待审批申请。</p>
-      <article v-for="a in apps.rows.value" :key="a.id" class="grid gap-2 rounded-xl bg-paper p-4">
-        <strong>{{ a.nickname }}</strong><span class="text-sm text-muted">{{
-          beijing(a.created_at)
-        }}</span>
-        <p>介绍 · {{ a.intro }}</p>
-        <p>技能 · {{ a.skills }}</p>
-        <p>理由 · {{ a.reason }}</p>
-        <div class="flex flex-wrap gap-2">
-          <Button :disabled="busy || team.state !== 'open'" @click="decide(a, 'approve')"
-            >通过申请</Button
-          >
-          <Button :disabled="busy" variant="outline" @click="decide(a, 'reject')">拒绝申请</Button>
-        </div>
-      </article>
+      <SwipeDeck v-else label="待审批申请">
+        <article
+          data-slide=""
+          v-for="a in apps.rows.value"
+          :key="a.id"
+          class="grid gap-1.5 rounded-xl bg-paper p-3 sm:gap-2 sm:p-4"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-1 sm:contents">
+            <strong>{{ a.nickname }}</strong><span class="text-sm text-muted">{{
+              beijing(a.created_at)
+            }}</span>
+          </div>
+          <p>介绍 · {{ a.intro }}</p>
+          <p>技能 · {{ a.skills }}</p>
+          <p>理由 · {{ a.reason }}</p>
+          <div class="flex flex-wrap gap-2">
+            <Button :disabled="busy || team.state !== 'open'" @click="decide(a, 'approve')"
+              >通过申请</Button
+            >
+            <Button :disabled="busy" variant="outline" @click="decide(a, 'reject')"
+              >拒绝申请</Button
+            >
+          </div>
+        </article>
+      </SwipeDeck>
       <Pager v-model="page" :more="apps.more.value" />
     </template>
   </section>
 </template>
+
+<style scoped>
+@media (max-width: 639px) {
+  .roster.editor-box {
+    gap: 9px;
+  }
+  .roster-controls :deep([data-slot='button']) {
+    padding-inline: 6px;
+    font-size: 14px;
+    flex: 1 0 max-content;
+  }
+}
+</style>

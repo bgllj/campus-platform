@@ -100,7 +100,7 @@ async function change(p: Post, action: 'like' | 'pin' | 'delete') {
     <RouterLink
       v-else
       class="inline-flex min-h-11 items-center text-action"
-      :to="{ path: '/login', query: { next: '/teams/' + team.id } }"
+      :to="{ path: '/login', query: { next: '/teams/' + team.id + '#discussion' } }"
       >登录后参与讨论</RouterLink
     >
     <StatePanel

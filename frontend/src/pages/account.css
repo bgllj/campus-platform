@@ -224,3 +224,42 @@
     transition: none !important;
   }
 }
+@media (max-width: 639px) {
+  .identity .poster {
+    padding: 7px 20px;
+  }
+  .poster-art {
+    width: 84px;
+  }
+  .account-side {
+    padding: 12px 20px 48px;
+  }
+  .account-box .back {
+    margin-bottom: 4px;
+  }
+  .account-box h1 {
+    font-size: 28px;
+    margin-bottom: 5px;
+  }
+  .account-box .sub {
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+  .account-box form {
+    gap: 12px;
+  }
+  .account-box form .control {
+    margin-top: 4px;
+    min-height: 46px;
+  }
+  .account-box form .control input {
+    height: 44px;
+  }
+  .account-side .status-link {
+    bottom: 1px;
+    right: 20px;
+  }
+  .account-box:has(.switch) {
+    padding-block: clamp(12px, 7svh, 62px);
+  }
+}

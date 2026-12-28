@@ -6,9 +6,28 @@ import { ApiFailure } from '@/lib/api'
 afterEach(() => vi.unstubAllGlobals())
 it('组队登录后只回到白名单内的详情或编辑页', () => {
   const team = '/teams/ae052bdd-430a-40ad-9dd4-d44b80d27012'
-  for (const path of [team, team + '/edit', '/teams/new', '/me/applications', '/admin/teams'])
+  const event = team.replace('/teams/', '/activities/')
+  for (const path of [
+    team,
+    team + '#apply',
+    team + '#discussion',
+    event + '#signup',
+    team + '/edit',
+    '/teams/new',
+    '/me/applications',
+    '/admin/teams',
+  ])
     expect(returnPath(path)).toBe(path)
-  for (const path of ['//host' + team, team + '/../login', team + '?next=//host', team + '/'])
+  for (const path of [
+    team + '#signup',
+    team + '/edit#apply',
+    event + '#apply',
+    team + '#discussion?next=//host',
+    '//host' + team,
+    team + '/../login',
+    team + '?next=//host',
+    team + '/',
+  ])
     expect(returnPath(path)).toBe('/me')
 })
 it('拦截常见引流和转账话术，允许技术名词', () => {

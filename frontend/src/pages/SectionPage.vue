@@ -17,7 +17,7 @@ const section = sections[String(route.name)]
 <template>
   <div class="wrap page-section">
     <div class="mb-6 flex items-center gap-5">
-      <img v-if="directory" :src="directory.art" alt="" width="100" height="78" />
+      <img v-if="directory" :src="directory.art" alt="" width="60" height="60" />
       <h1>{{ route.meta.title }}</h1>
     </div>
     <div

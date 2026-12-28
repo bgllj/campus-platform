@@ -50,7 +50,7 @@ const value = defineModel<string>({ required: true })
 }
 .control:focus-within {
   border-color: var(--color-action);
-  box-shadow: 0 0 0 3px #ff763c42;
+  box-shadow: 0 0 0 3px #375aff26;
 }
 .control.invalid {
   border-color: var(--color-destructive);

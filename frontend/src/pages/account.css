@@ -14,7 +14,7 @@
   min-height: 100%;
   overflow: hidden;
   isolation: isolate;
-  border-right: 1px solid #e7e4da;
+  border-right: 1px solid var(--color-line);
 }
 .identity .wordmark {
   display: flex;
@@ -22,7 +22,7 @@
   gap: 12px;
   font-size: 23px;
   font-weight: 790;
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
   position: absolute;
   top: clamp(30px, 5vh, 68px);
   left: clamp(38px, 4vw, 80px);
@@ -36,38 +36,15 @@
 .greeting {
   display: flex;
   align-items: center;
-  font:
-    800 clamp(26px, 3.3vw, 55px)/1.1 'Courier New',
-    monospace;
+  font: 550 clamp(20px, 2.1vw, 34px)/1.4 var(--font-mono);
   letter-spacing: -0.055em;
   margin-top: 24px;
 }
 .greeting span {
-  width: 0.42em;
+  width: 0.13em;
   height: 0.83em;
   margin-left: 0.2em;
-  background: #fc6f33;
-}
-.poster-foot {
-  position: absolute;
-  bottom: 32px;
-  width: calc(100% - 7vw);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #98988e;
-  font: 23px/1 monospace;
-}
-.stripes {
-  background: repeating-linear-gradient(
-    -60deg,
-    #afa99b,
-    #afa99b 1px,
-    transparent 1px,
-    transparent 5px
-  );
-  width: 72px;
-  height: 12px;
+  background: var(--color-primary);
 }
 .account-side {
   display: grid;
@@ -153,7 +130,7 @@
   bottom: 30px;
   right: 38px;
   font-size: 13px;
-  color: #68706a;
+  color: var(--color-muted);
   min-height: 44px;
 }
 .status-link svg,
@@ -180,7 +157,7 @@
     display: flex;
     justify-content: space-between;
     border: 0;
-    border-bottom: 1px solid #e6e2d7;
+    border-bottom: 1px solid var(--color-line);
   }
   .identity .wordmark {
     position: static;
@@ -194,8 +171,7 @@
     width: 106px;
     padding: 0;
   }
-  .greeting,
-  .poster-foot {
+  .greeting {
     display: none;
   }
   .account-side {

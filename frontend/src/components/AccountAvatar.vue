@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { UserRound } from '@lucide/vue'
+import ClubIcon from './ClubIcon.vue'
 const props = defineProps<{ src?: string | null }>()
 const broken = ref(false)
 watch(
@@ -10,7 +10,9 @@ watch(
 </script>
 <template>
   <span class="avatar" aria-hidden="true"
-    ><img v-if="src && !broken" :src="src" alt="" @error="broken = true" /><UserRound v-else
+    ><img v-if="src && !broken" :src="src" alt="" @error="broken = true" /><ClubIcon
+      v-else
+      name="person"
   /></span>
 </template>
 <style scoped>
@@ -20,7 +22,9 @@ watch(
   place-items: center;
   overflow: hidden;
   flex: none;
-  background: #f5ebd7;
+  background: linear-gradient(145deg, #f4f7ff, #e2ebff);
+  color: #354fa2;
+  box-shadow: inset 0 0 0 1px #2347ab16;
 }
 .avatar img {
   width: 100%;

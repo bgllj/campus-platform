@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { Clock3, MapPin, ArrowRight, CalendarDays } from '@lucide/vue'
+import { Clock3, MapPin, ArrowRight } from '@lucide/vue'
 import { useResource, labels, beijing, displayDate, type Feed } from '@/lib/club'
+import ClubIcon from './ClubIcon.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 defineProps<{ channel?: string }>()
 const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.items)
 </script>
 <template>
-  <section class="wrap activities" aria-labelledby="events-title">
-    <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <h2 id="events-title" class="flex items-center gap-3">
-        <span class="accent" aria-hidden="true">//</span
-        >{{ data?.retrospective && data.items.length ? '往期回顾' : '近期活动' }}
+  <section id="activities" tabindex="-1" class="activities" aria-labelledby="events-title">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 id="events-title" class="section-title">
+        {{ data?.retrospective && data.items.length ? '往期回顾' : '近期活动' }}
       </h2>
       <span v-if="data?.items.length" class="text-sm text-muted">北京时间</span>
     </div>
@@ -24,7 +24,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
     />
     <div v-else-if="!data" class="sheet p-6 text-muted" role="status">正在加载活动…</div>
     <div v-else-if="!data.items.length" class="sheet flex wrap-anywhere items-center gap-5 p-6">
-      <CalendarDays aria-hidden="true" class="size-9 shrink-0 text-action" />
+      <ClubIcon name="calendar" class="size-9 shrink-0 text-action" />
       <div>
         <p class="text-lg font-bold">近期活动筹备中</p>
         <p class="mt-1 text-muted">{{ channel || '活动安排将在这里公布。' }}</p>
@@ -38,12 +38,12 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
         data-light="card"
       >
         <div class="calendar" aria-hidden="true">
-          <span>{{ Number(beijing(a.starts_at).slice(5, 7)) }} 月</span
-          ><strong>{{ beijing(a.starts_at).slice(8, 10) }}</strong>
+          <strong>{{ beijing(a.starts_at).slice(8, 10) }}</strong>
+          <span>{{ Number(beijing(a.starts_at).slice(5, 7)) }} 月</span>
         </div>
         <div class="min-w-0 wrap-anywhere">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h3 class="text-xl md:text-2xl">{{ a.title }}</h3>
+            <h3 class="text-xl md:text-[21px]">{{ a.title }}</h3>
             <span class="badge" :data-open="state === 'open' && !data.retrospective">{{
               data.retrospective ? '已结束' : labels[state]
             }}</span>
@@ -68,7 +68,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
           <RouterLink
             v-if="a.team_keyword && !data.retrospective"
             :to="{ path: '/teams', query: { q: a.team_keyword } }"
-            class="inline-flex min-h-11 items-center text-sm font-semibold text-action hover:underline"
+            class="inline-flex min-h-11 items-center text-sm font-medium text-muted hover:underline"
             >找备赛伙伴</RouterLink
           >
         </div>
@@ -78,41 +78,38 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
 </template>
 <style scoped>
 .activities {
-  margin-top: clamp(28px, 3.2vw, 48px);
-}
-.accent {
-  font: 800 22px var(--font-mono);
-  color: var(--color-action);
-  letter-spacing: -3px;
+  min-width: 0;
+  scroll-margin-block: 28px;
 }
 .event-row {
   display: grid;
-  grid-template-columns: 86px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 28px;
-  padding: 28px 32px;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-content: center;
+  gap: 16px 24px;
+  padding: 23px 28px;
 }
 .event-list {
   overflow: clip;
 }
 .calendar {
-  background: #fffcf2;
-  text-align: center;
-  border: 2px solid var(--color-ink);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 3px 3px var(--color-ink);
+  align-self: start;
+  display: grid;
+  justify-items: center;
+  padding-right: 18px;
+  border-right: 1px solid var(--color-line);
+  font-variant-numeric: tabular-nums;
 }
 .calendar span {
-  display: block;
-  background: var(--color-primary);
-  border-bottom: 2px solid var(--color-ink);
-  font-weight: 700;
   font-size: 14px;
-  line-height: 27px;
+  color: var(--color-muted);
+  margin-top: 6px;
 }
 .calendar strong {
-  font: 800 35px/1.5 var(--font-mono);
+  font-size: 42px;
+  font-weight: 550;
+  color: var(--color-primary);
+  letter-spacing: -0.05em;
+  line-height: 1.12;
 }
 .details {
   display: flex;
@@ -134,8 +131,9 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
   flex: none;
 }
 .actions {
-  flex-direction: column;
-  gap: 2px;
+  grid-column: 2;
+  flex-wrap: wrap;
+  gap: 20px;
 }
 .event-link {
   justify-content: center;
@@ -143,9 +141,9 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
   padding: 8px 18px;
   background: var(--color-ink);
   color: white;
-  font-weight: 600;
+  font-weight: 550;
   font-size: 15px;
-  border-radius: 8px;
+  border-radius: 24px;
 }
 .event-link svg {
   transition: transform 0.2s;
@@ -156,7 +154,15 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
   }
 }
 .event-link:hover {
-  background: #3d5045;
+  background: #32394b;
+}
+@media (min-width: 1024px) {
+  .activities > .sheet {
+    min-height: 230px;
+  }
+  .event-row {
+    min-height: 228px;
+  }
 }
 @media (max-width: 800px) {
   .event-row {
@@ -165,13 +171,7 @@ const { data, error, load } = useResource<Feed>('/api/v1/activities', (v) => v.i
     grid-template-columns: 66px minmax(0, 1fr);
   }
   .actions {
-    grid-column: 2;
-    flex-direction: row;
-    flex-wrap: wrap;
     gap: 12px;
-  }
-  .calendar {
-    align-self: start;
   }
 }
 @media (max-width: 560px) {

@@ -65,6 +65,6 @@ async function copy() {
   color: var(--color-ink);
 }
 .share::backdrop {
-  background: #17262070;
+  background: #10172670;
 }
 </style>

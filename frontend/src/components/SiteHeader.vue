@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Home, UsersRound, Wrench, MessageCircle, Bell, RefreshCw } from '@lucide/vue'
+import { RefreshCw } from '@lucide/vue'
+import ClubIcon from './ClubIcon.vue'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAccount, returnPath } from '@/lib/account'
@@ -10,30 +11,30 @@ defineEmits<{ retry: [] }>()
 const route = useRoute()
 const account = useAccount()
 const links = [
-  { path: '/', label: '首页', icon: Home },
-  { path: '/teams', label: '找队友', icon: UsersRound },
-  { path: '/tools', label: '找工具', icon: Wrench },
-]
+  { path: '/', label: '首页', icon: 'home' },
+  { path: '/teams', label: '找队友', icon: 'team' },
+  { path: '/tools', label: '找工具', icon: 'tool' },
+] as const
 const query = computed(() => ({ next: returnPath(route.path) }))
 </script>
 <template>
   <header class="site-header">
     <div class="wrap header-row">
       <RouterLink class="brand" to="/" aria-label="计算机协会首页"
-        ><img src="/mark.svg" alt="" width="38" height="38" />计算机协会</RouterLink
+        ><img src="/mark.svg?v=3" alt="" width="40" height="40" />计算机协会</RouterLink
       >
       <nav aria-label="主导航">
         <RouterLink v-for="link in links" :key="link.path" :to="link.path">
-          <component :is="link.icon" aria-hidden="true" />{{ link.label }}
+          <ClubIcon :name="link.icon" />{{ link.label }}
         </RouterLink>
       </nav>
       <div class="account-actions">
         <template v-if="account.profile">
           <RouterLink to="/messages" class="icon-action" aria-label="队伍群聊" title="队伍群聊"
-            ><MessageCircle aria-hidden="true"
+            ><ClubIcon name="chat"
           /></RouterLink>
           <RouterLink to="/notifications" class="icon-action" aria-label="通知" title="通知"
-            ><Bell aria-hidden="true"
+            ><ClubIcon name="bell"
           /></RouterLink>
           <RouterLink class="profile-action" to="/me" aria-label="个人资料" title="个人资料">
             <AccountAvatar :src="account.profile.avatar_path" class="size-9" /><span
@@ -63,7 +64,7 @@ const query = computed(() => ({ next: returnPath(route.path) }))
 </template>
 <style scoped>
 .site-header {
-  background: #fffef9;
+  background: #fff;
   border-bottom: 1px solid var(--color-line);
 }
 .header-row {
@@ -83,48 +84,57 @@ nav a,
   align-items: center;
 }
 .brand {
-  font-size: 21px;
-  font-weight: 800;
+  font-size: 20px;
+  font-weight: 730;
   gap: 10px;
-  letter-spacing: 0.03em;
+  letter-spacing: -0.02em;
   min-height: 44px;
   justify-self: start;
 }
 nav {
-  align-self: stretch;
-  gap: clamp(20px, 3vw, 46px);
+  gap: 4px;
 }
 nav a {
   position: relative;
   justify-content: center;
-  min-width: 52px;
-  height: 100%;
-  font-size: 16px;
-  font-weight: 600;
+  gap: 8px;
+  padding-inline: clamp(14px, 1.45vw, 24px);
+  min-height: 44px;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 550;
   color: var(--color-muted);
 }
+nav a:hover {
+  background: var(--color-paper);
+}
 nav a[aria-current] {
-  color: var(--color-ink);
-  font-weight: 750;
+  color: var(--color-primary);
+  font-weight: 650;
 }
-nav a::after {
-  content: '';
+nav a[aria-current]::after {
   position: absolute;
-  bottom: 0;
-  width: 26px;
-  height: 3px;
+  content: '';
+  width: 22px;
+  height: 2px;
+  border-radius: 1px;
   background: var(--color-primary);
-  border-radius: 3px 3px 0 0;
-  transform: scaleX(0);
-  transition: transform 0.2s ease;
-}
-nav a[aria-current]::after,
-nav a:hover::after,
-nav a:focus-visible::after {
-  transform: scaleX(1);
+  bottom: -5px;
 }
 nav svg {
-  display: none;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+@media (min-width: 640px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  nav svg,
+  .icon-action svg {
+    transition: transform 0.2s ease;
+  }
+  nav a:hover svg,
+  .icon-action:hover svg {
+    transform: translateY(-1px) scale(1.08);
+  }
 }
 .account-actions {
   justify-self: end;
@@ -136,7 +146,9 @@ nav svg {
 }
 .account-actions > a:last-child:not(.profile-action) {
   font-size: 15px;
-  padding-inline: 22px;
+  padding-inline: 24px;
+  border-radius: 30px;
+  background: var(--color-ink);
 }
 .icon-action,
 .login-link {
@@ -151,8 +163,8 @@ nav svg {
   border-radius: 50%;
 }
 .icon-action svg {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
 }
 .icon-action:hover,
 .icon-action[aria-current] {
@@ -164,11 +176,30 @@ nav svg {
   max-width: 156px;
   margin-left: 8px;
 }
-nav a:hover,
+nav a:not([aria-current]):hover,
 .login-link:hover,
 .profile-action:hover,
 .account-actions [aria-current] {
   color: var(--color-action);
+}
+@media (min-width: 640px) and (max-width: 900px) {
+  nav a {
+    font-size: 14px;
+    padding-inline: clamp(6px, 1vw, 12px);
+    gap: 5px;
+  }
+  nav svg {
+    width: 18px;
+    height: 18px;
+  }
+  nav {
+    gap: 0;
+  }
+}
+@media (min-width: 1024px) and (max-height: 850px) {
+  .header-row {
+    min-height: 68px;
+  }
 }
 @media (max-width: 900px) {
   .profile-action > span:last-child {
@@ -209,10 +240,11 @@ nav a:hover,
     z-index: 20;
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--color-line);
-    background: #fffefa;
+    background: #fff;
     gap: 0;
   }
   nav a {
+    padding: 0;
     height: 65px;
     flex: 1;
     flex-direction: column;
@@ -220,9 +252,12 @@ nav a:hover,
     font-size: 13px;
   }
   nav a[aria-current] {
-    color: var(--color-action);
+    color: var(--color-primary);
+    background: transparent;
+    box-shadow: none;
   }
-  nav a::after {
+  nav a[aria-current]::after {
+    border-radius: 0 0 3px 3px;
     top: 0;
     height: 3px;
     width: 32px;
@@ -231,9 +266,8 @@ nav a:hover,
     outline-offset: -4px;
   }
   nav svg {
-    display: block;
-    width: 22px;
-    height: 22px;
+    width: 23px;
+    height: 23px;
   }
   .login-link {
     padding-inline: 12px;

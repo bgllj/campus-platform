@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight, ArrowDown } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { directories } from '@/lib/sections'
 import SignalBackdrop from '@/components/SignalBackdrop.vue'
-import TerminalArt from '@/components/TerminalArt.vue'
+import FlowArt from '@/components/FlowArt.vue'
 import { useResource, safeLink, type Club } from '@/lib/club'
 import ActivityFeed from '@/components/ActivityFeed.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
@@ -20,35 +20,43 @@ function join() {
     <SignalBackdrop />
     <div class="wrap lead">
       <div class="pitch">
-        <div class="hello" lang="en"><span aria-hidden="true">&gt;</span> Hello, World!</div>
+        <div class="hello" lang="en"><span aria-hidden="true"></span>Hello, World!</div>
         <h1 id="club">计算机协会<span aria-hidden="true"></span></h1>
         <p class="wrap-anywhere whitespace-pre-line">
           {{ club?.directions || '编程学习 · 项目开发 · 组队参赛' }}<br />{{
             club?.intro || (error ? '协会资料暂时无法加载。' : '正在加载协会资料…')
           }}
         </p>
-        <Button size="lg" @click="join">加入协会<ArrowDown aria-hidden="true" /></Button>
+        <div class="shortcuts">
+          <Button size="lg" @click="join">加入协会<ArrowUpRight aria-hidden="true" /></Button>
+          <a class="browse" href="#activities">浏览活动<ArrowDown aria-hidden="true" /></a>
+        </div>
       </div>
-      <TerminalArt class="terminal" />
+      <FlowArt class="art" />
     </div>
   </section>
-  <ActivityFeed :channel="club?.channel" />
-  <section aria-label="探索入口" class="wrap destinations">
-    <RouterLink
-      v-for="item in directories"
-      :key="item.to"
-      :to="item.to"
-      class="destination"
-      data-light="card"
-    >
-      <img :src="item.art" alt="" width="154" height="120" />
-      <div>
-        <h2>{{ item.title }}</h2>
-        <p>{{ item.description }}</p>
+  <div class="wrap overview">
+    <ActivityFeed :channel="club?.channel" />
+    <section aria-labelledby="explore-title">
+      <h2 class="section-title mb-4" id="explore-title">探索入口</h2>
+      <div class="destinations">
+        <RouterLink
+          v-for="item in directories"
+          :key="item.to"
+          :to="item.to"
+          class="sheet destination"
+          data-light="card"
+        >
+          <img :src="item.art" alt="" width="56" height="56" />
+          <div>
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.description }}</p>
+          </div>
+          <ArrowRight class="arrow" aria-hidden="true" />
+        </RouterLink>
       </div>
-      <ArrowRight class="arrow" aria-hidden="true" />
-    </RouterLink>
-  </section>
+    </section>
+  </div>
   <section
     id="join"
     ref="info"
@@ -85,117 +93,146 @@ function join() {
   position: relative;
   overflow: clip;
   isolation: isolate;
-  border-bottom: 1px solid #dbddd0;
+  border-bottom: 1px solid var(--color-line);
 }
 .lead {
   display: grid;
   align-items: center;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1.06fr;
   gap: 24px;
-  padding-block: clamp(36px, 3.6vw, 54px);
+  padding-block: clamp(32px, 2.9vw, 44px);
 }
 .hello {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font: 700 clamp(18px, 1.65vw, 24px)/1.3 var(--font-mono);
-  letter-spacing: -0.035em;
+  gap: 12px;
+  color: var(--color-action);
+  font: 550 clamp(15px, 1.2vw, 17px)/1.4 var(--font-mono);
+  letter-spacing: 0.015em;
 }
 .hello span {
-  color: var(--color-action);
+  background: var(--color-primary);
+  width: 28px;
+  height: 2px;
 }
 .pitch h1 {
-  font-size: clamp(48px, 5.65vw, 82px);
-  letter-spacing: -0.045em;
-  font-weight: 850;
-  line-height: 1.25;
-  margin: 13px 0 18px;
+  font-size: clamp(48px, 5.5vw, 80px);
+  line-height: 1.23;
+  margin: 16px 0 20px;
+  font-weight: 720;
+  letter-spacing: -0.055em;
 }
 .pitch h1 span {
   display: inline-block;
-  width: 0.43em;
-  height: 0.105em;
-  margin-left: 0.13em;
+  width: 0.135em;
+  height: 0.135em;
+  margin-left: 0.1em;
   background: var(--color-primary);
+  border-radius: 50%;
 }
 .pitch p {
-  font-size: clamp(16px, 1.35vw, 19px);
-  color: #48554b;
-  line-height: 1.85;
+  color: var(--color-muted);
+  line-height: 1.9;
+  font-size: clamp(16px, 1.28vw, 18px);
   margin-bottom: 32px;
   text-wrap: pretty;
 }
+.shortcuts,
+.browse {
+  display: flex;
+  align-items: center;
+}
+.shortcuts {
+  flex-wrap: wrap;
+  gap: 30px;
+}
 .pitch button {
-  gap: 22px;
+  border-radius: 32px;
+  font-size: 16px;
+  gap: 16px;
+  box-shadow: 0 5px 14px -6px #244ef04f;
 }
+.browse {
+  gap: 10px;
+  min-height: 48px;
+  color: var(--color-ink);
+  font-weight: 550;
+}
+.browse svg {
+  width: 17px;
+  height: 17px;
+}
+.browse:hover {
+  color: var(--color-action);
+}
+.browse svg,
 .pitch button svg {
-  transition: transform 0.2s;
+  transition: transform 0.2s ease;
 }
-@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) and (min-width: 761px) and (forced-colors: none) {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .browse:hover svg {
+    transform: translateY(2px);
+  }
   .pitch button:hover svg {
-    transform: translateY(3px);
-  }
-  .intro[data-lit] h1 span {
-    animation: caret 1.25s steps(1) 2;
-  }
-  @keyframes caret {
-    50% {
-      opacity: 0.27;
-    }
+    transform: translate(2px, -2px);
   }
 }
-.terminal {
+.art {
   width: 100%;
   height: auto;
-  max-width: 474px;
+  max-width: 546px;
   justify-self: center;
+}
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.68fr) minmax(344px, 1fr);
+  gap: clamp(28px, 3.3vw, 48px);
+  align-items: start;
+  padding-block: clamp(30px, 2.65vw, 40px);
 }
 .destinations {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  padding-block: clamp(34px, 4vw, 60px);
+  gap: 14px;
 }
 .destination {
   display: flex;
-  gap: clamp(16px, 2vw, 32px);
+  gap: 16px;
   align-items: center;
-  padding: 28px 32px 28px 24px;
-  border: 1px solid #d4d7cb;
-  background: #fffefa;
-  border-radius: 12px;
+  padding: 18px 24px;
+  min-height: 108px;
   transition:
     transform 0.2s,
     box-shadow 0.2s,
     border-color 0.2s;
 }
 .destination img {
-  width: 29%;
-  max-width: 142px;
+  width: 46px;
   height: auto;
   flex: none;
 }
-.destination h2 {
-  font-size: clamp(22px, 2vw, 28px);
+.destination h3 {
+  font-size: 18px;
 }
 .destination p {
-  font-size: 16px;
+  font-size: 14px;
   color: var(--color-muted);
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .arrow {
+  width: 21px;
+  color: var(--color-muted);
   margin-left: auto;
   flex: none;
   transition: transform 0.16s;
 }
 .destination:hover,
 .destination:focus-visible {
-  border-color: #bea27f;
+  border-color: #b4c5fc;
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (min-width: 761px) {
   .destination:hover {
     transform: translateY(-3px);
-    box-shadow: 0 14px 28px -18px #54402849;
+    box-shadow: 0 12px 30px -18px #22325f33;
   }
   .destination:hover .arrow {
     transform: translateX(5px);
@@ -210,13 +247,45 @@ function join() {
 .join {
   padding: clamp(20px, 3vw, 36px);
   margin-bottom: 40px;
-  border-left: 5px solid var(--color-primary);
+  background: var(--color-paper);
+  border: none;
+  box-shadow: none;
 }
 .pitch {
   z-index: 1;
   min-width: 0;
 }
+@media (min-width: 1024px) and (max-height: 850px) {
+  .lead {
+    padding-block: clamp(20px, 7vh - 28px, 32px);
+  }
+  .art {
+    max-width: clamp(416px, 110vh - 380px, 546px);
+  }
+  .pitch h1 {
+    font-size: clamp(48px, min(5.65vw, 9.2vh), 82px);
+  }
+  .pitch p {
+    margin-bottom: 22px;
+  }
+  .overview {
+    padding-block: 24px;
+  }
+}
 @media (max-width: 1023px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .shortcuts {
+    gap: 24px;
+  }
+  .pitch button {
+    min-height: 48px;
+    gap: 10px;
+    padding-inline: 16px;
+    font-size: 16px;
+  }
   .lead {
     grid-template-columns: 1.05fr 1fr;
     gap: 0;
@@ -226,14 +295,11 @@ function join() {
     font-size: 15px;
   }
   .destinations {
-    gap: 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .destination {
-    padding: 24px 16px;
-    gap: 12px;
-  }
-  .destination p {
-    font-size: 14px;
+    padding: 14px;
+    gap: 10px;
   }
   .arrow {
     width: 20px;
@@ -243,8 +309,11 @@ function join() {
   .lead {
     display: flex;
     flex-direction: column;
-    padding: 34px 0 20px;
+    padding: 40px 0 20px;
     gap: 18px;
+  }
+  .shortcuts {
+    justify-content: center;
   }
   .pitch {
     max-width: 396px;
@@ -262,29 +331,21 @@ function join() {
   }
   .hello {
     justify-content: center;
-    font-size: 17px;
+    font-size: 14px;
   }
-  .terminal {
-    width: min(74%, 270px);
+  .art {
+    width: min(75%, 280px);
   }
   .destinations {
     grid-template-columns: 1fr;
-    gap: 14px;
-    padding-block: 24px;
+    gap: 12px;
   }
   .destination {
     padding: 16px;
     gap: 14px;
   }
   .destination img {
-    width: 24%;
-    max-width: 100px;
-  }
-  .destination p {
-    margin-top: 4px;
-  }
-  .destination h2 {
-    font-size: 20px;
+    width: 42px;
   }
 }
 </style>

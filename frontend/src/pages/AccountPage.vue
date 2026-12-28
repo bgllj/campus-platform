@@ -20,7 +20,7 @@ import AvatarChoice from '@/components/AvatarChoice.vue'
 import { explain, readData } from '@/lib/api'
 import { useAccount, emailValid, nicknameValid, returnPath } from '@/lib/account'
 import SignalBackdrop from '@/components/SignalBackdrop.vue'
-import TerminalArt from '@/components/TerminalArt.vue'
+import FlowArt from '@/components/FlowArt.vue'
 import './account.css'
 
 const route = useRoute()
@@ -182,14 +182,11 @@ async function submit() {
     <div class="poster" data-light="scene">
       <SignalBackdrop />
       <RouterLink to="/" class="wordmark" aria-label="计算机协会首页"
-        ><img src="/mark.svg" alt="" width="40" height="40" />计算机协会</RouterLink
+        ><img src="/mark.svg?v=3" alt="" width="40" height="40" />计算机协会</RouterLink
       >
       <div class="poster-art">
-        <TerminalArt />
+        <FlowArt />
         <div class="greeting" lang="en">Hello, World!<span aria-hidden="true"></span></div>
-      </div>
-      <div class="poster-foot" aria-hidden="true">
-        <span>+</span><span class="stripes"></span><span>+</span>
       </div>
     </div>
     <div class="account-side">

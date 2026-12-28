@@ -2,11 +2,12 @@
 import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccount, returnPath } from '@/lib/account'
-import PointerLight from './components/PointerLight.vue'
+import { usePointerLight } from './lib/pointerLight'
 import SiteHeader from '@/components/SiteHeader.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import { Activity } from '@lucide/vue'
 
+usePointerLight()
 const route = useRoute()
 const router = useRouter()
 const account = useAccount()
@@ -66,7 +67,6 @@ onUnmounted(() => {
 <template>
   <div :class="{ 'site-frame': !route.meta.auth }">
     <a href="#content" class="skip" @click.prevent="content?.focus()">跳到主要内容</a>
-    <PointerLight />
     <SiteHeader v-if="!route.meta.auth" @retry="sync()" />
     <main id="content" ref="content" tabindex="-1">
       <div v-if="restricted && (waiting || !account.profile)" class="wrap">

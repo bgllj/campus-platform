@@ -2,15 +2,15 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 7 可用的系统接口
+## 阶段 8 可用的系统接口
 
-当前契约共 52 条路径和 62 个操作。阶段 7 新增 6 个 HTTP 操作和 1 个 WebSocket 升级操作。
+当前契约共 66 条路径和 76 个操作。阶段 8 新增 14 个工具分享 HTTP 操作。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.7.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.8.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
 | /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及20 张应用表及组队视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
@@ -72,7 +72,7 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 
 ## 阶段 6 组队接口约定
 
-以下已开放的组队接口共用 /api/v1 前缀。聊天、工具和完整治理另列为后续目标。
+以下已开放的组队接口共用 /api/v1 前缀。群聊、工具见下文，通用治理为后续目标。
 
 - 单条返回 data，列表 data 数组加 meta（page、page_size、has_more、as_of）。默认 1 页、每页 12，上限 50。最新优先，同值按 ID 稳定排序。q 最多 64 字，大小写不敏感的字面子串，category 与之取交集。聊天和通知用游标。时间 ISO 8601 UTC，输入带时区。公开 ID 为不透明字符串。
 - 登录使用 Cookie，写入附 X-CSRF-Token。创建招募、申请、评论和举报须 UUID 格式的 Idempotency-Key。同用户同操作的键保存至少 24 小时，过期分批清理。更新和审批带 version，审核另附 revision 或轮次。相同键同内容重放返回已有编号，异体 409。身份只取会话，不接受客户端指定所有者、缺额、审核状态、成员身份。JSON 初始上限 64 KiB，拒绝未知字段和媒体类型。
@@ -114,12 +114,23 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 | GET /me/chat-reports | 本人最近 50 条，限案件编号、类别、创建时间及处理结果。不给出证据、群成员和消息正文。 |
 | GET /ws | 同源 Cookie、Origin、campus.v1，101 后 5 秒内完成 auth。命令、关闭码与恢复见[实时协议](WEBSOCKET.md)。 |
 
-## 后续业务端点
+## 阶段 8 工具分享
+
+下表路径均加 /api/v1。列表支持 page 和 page_size（默认 12，最多 50）。写入均须登录、同源 Origin 和 X-CSRF-Token。首次投稿和新建反馈还要求 Idempotency-Key，同键重试必须保持请求体一致。管理操作须 admin 角色并执行回避检查。
 
 | 路径与操作 | 约束 |
 |---|---|
-| GET /tools、/tools/{id} | 公开已核验项。category=development / contest / collaboration，q 查名称、用途、标签，featured=true 按推荐序。下架旧页无原链。 |
-| POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | 名称、原始链接、体验。本人查看进度、退回后重提。 |
+| GET /tools | 仅上架项。category 可取 development、contest、collaboration。q 最长 64 字，按名称、用途、标签做不区分大小写的字面子串查询。featured=true 只看推荐。按推荐位、核验时间倒序、编号排列。 |
+| GET /tools/{id}、GET /tools/{id}/visit?version=N | 详情含当前版本、核验日期、指南和网址。外跳要求版本仍匹配，返回 303 和核验原址。隐藏项或过时跳转返回 404，不提供 Location。 |
+| POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | name、url、experience。本人查看进度。只允许退回后携带当前 version 修订重提。 |
+| GET /admin/tool-submissions、POST /admin/tool-submissions/{id}/reviews | 待审及查重。提交 version、reason 与 action，取 return 或 approve。仅批准须附 publication，原址须与本轮投稿一致。 |
+| GET /admin/tools、PUT /admin/tools/{id} | 管理可经办的条目。提交 version、reason，action=save 须带 publication，更新或恢复上架。action=unlist 下架并释放推荐位。 |
+| POST /tools/{id}/feedback、GET /me/tool-feedback | 提交所见 version 和 problem，最多 300 字。本人列表返回编号、名称、时间和结果。 |
+| GET /admin/tool-feedback、POST /admin/tool-feedback/{id}/resolution | 比对反馈时和当前地址。传当前条目 version 和 outcome（1–300 字）。action=resolve 结案，unlist 仅在反馈与条目版本一致时下架并结案。 |
+
+publication 含 name（60 字内）、url（HTTPS，最多 1200 字节）、summary（100 字内）、category、tags（1–6 个，每个至多 20 字，忽略大小写去重）、scenario（300 字内）、steps（600 字内）、fee（40 字内）、requires_login、featured_rank（空或 1–3）和 verified=true。
+
+地址被拒绝返回 422 INVALID_TOOL_URL。409 DUPLICATE_TOOL、RANK_TAKEN、FEEDBACK_PENDING 分别提示同址已存在、推荐位冲突和已有待处理反馈。STALE_VERSION 要求重读和确认，不能覆盖新决定。
 
 ## 后续管理端
 
@@ -127,8 +138,6 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 
 | 路径与操作 | 约束 |
 |---|---|
-| /recruitments、/tool-submissions，POST /recruitments/{id}/reviews、/tool-submissions/{id}/reviews | 招募按修订批准或下架，工具按轮次通过或退回。拒绝自审和过时决定。 |
-| /tools，PUT /tools/{id} | 核验、换链、推荐位、上下架，规范网址唯一。 |
 | /reports，POST /reports/{id}/assign、/reports/{id}/evidence-access、/reports/{id}/resolution | 指派、按案访问与结案。证据不进入普通详情。旧版本需重新核实。 |
 | POST /sanctions、/sanctions/{id}/revoke、/content-actions | 指定用户禁言、封禁、解除，或按案件隐藏违规内容。无管理员通用聊天历史接口。 |
 
@@ -140,5 +149,5 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 |---|---|
 | 400 / 413 / 415 / 422 | 请求格式、体积、媒体或字段无效。保留非敏感输入，定位字段。 |
 | 401 / 403 / 404 | 会话失效、禁言或 CSRF 错误、资源不可见。清私有缓存或提示权限，不透露私群存在。 |
-| 409 | TEAM_FULL、ALREADY_MEMBER、APPLICATION_PENDING、STALE_VERSION、DEADLINE_PASSED、DUPLICATE_URL、KEY_REUSED。刷新比对，禁止静默覆盖。 |
+| 409 | TEAM_FULL、ALREADY_MEMBER、APPLICATION_PENDING、STALE_VERSION、DEADLINE_PASSED、DUPLICATE_TOOL、KEY_REUSED。刷新比对，禁止静默覆盖。 |
 | 429 / 500 / 503 | 按 Retry-After 退避，内部失败展示请求编号，分区重试。超时重试沿用幂等键。 |

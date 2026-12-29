@@ -1,53 +1,5 @@
 use super::*;
 use unicode_normalization::UnicodeNormalization;
-#[derive(Serialize, ToSchema)]
-pub(super) struct Data<T> {
-    pub data: T,
-}
-#[derive(Serialize, ToSchema)]
-pub(super) struct Page<T> {
-    pub data: Vec<T>,
-    pub meta: TeamMeta,
-}
-#[derive(Serialize, ToSchema)]
-pub(super) struct TeamMeta {
-    page: i64,
-    page_size: i64,
-    has_more: bool,
-    #[serde(with = "time::serde::rfc3339")]
-    as_of: OffsetDateTime,
-}
-#[derive(Default, Deserialize, utoipa::IntoParams)]
-#[serde(deny_unknown_fields)]
-#[into_params(parameter_in=Query)]
-pub(super) struct Paging {
-    pub page: Option<i64>,
-    pub page_size: Option<i64>,
-}
-impl Paging {
-    pub fn bounds(&self) -> Result<(i64, i64)> {
-        let n = self.page_size.unwrap_or(12);
-        let p = self.page.unwrap_or(1);
-        if !(1..=50).contains(&n) || !(1..=100000).contains(&p) {
-            return Err(ValidationFailed);
-        }
-        Ok(((p - 1) * n, n + 1))
-    }
-    pub fn page<T>(&self, mut rows: Vec<T>) -> Json<Page<T>> {
-        let n = self.page_size.unwrap_or(12);
-        let more = rows.len() > n as usize;
-        rows.truncate(n as usize);
-        Json(Page {
-            data: rows,
-            meta: TeamMeta {
-                page: self.page.unwrap_or(1),
-                page_size: n,
-                has_more: more,
-                as_of: OffsetDateTime::now_utc(),
-            },
-        })
-    }
-}
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in=Query)]

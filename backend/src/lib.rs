@@ -3,11 +3,13 @@ pub mod audit;
 pub mod auth;
 mod chat;
 mod club;
+mod common;
 pub mod config;
 pub mod db;
 pub mod error;
 mod teams;
 pub mod telemetry;
+mod tools;
 
 use axum::{
     Json, Router,
@@ -91,6 +93,7 @@ impl utoipa::Modify for Metadata {
         document.merge(club::ClubDoc::openapi());
         document.merge(teams::TeamsDoc::openapi());
         document.merge(chat::ChatDoc::openapi());
+        document.merge(tools::ToolDoc::openapi());
         use utoipa::openapi::{
             Ref, RefOr,
             content::Content,
@@ -120,10 +123,10 @@ impl utoipa::Modify for Metadata {
             .into_iter()
             .flatten()
             {
-                let teams = op
-                    .tags
-                    .as_ref()
-                    .is_some_and(|tags| tags.iter().any(|v| v.starts_with("teams") || v == "chat"));
+                let teams = op.tags.as_ref().is_some_and(|tags| {
+                    tags.iter()
+                        .any(|v| v.starts_with("teams") || v == "chat" || v == "tools")
+                });
                 let mut error = |code: &str, description: &str| {
                     op.responses
                         .responses
@@ -186,7 +189,7 @@ impl utoipa::Modify for Metadata {
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "计算机协会", description = "系统端点、账号、协会、活动、报名、组队、讨论与实时群聊服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
+    info(title = "计算机协会", description = "系统端点、账号、协会、活动、报名、组队、讨论、实时群聊与工具分享服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
     modifiers(&Metadata),
     paths(version, live, ready, spec),
     components(schemas(

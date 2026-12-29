@@ -32,11 +32,16 @@ const query = computed(() => ({ next: returnPath(route.path) }))
           :to="link.path"
           :class="{
             'team-section':
-              link.path === '/teams' &&
-              (route.path.startsWith('/teams/') ||
-                ['/me/teams', '/me/applications', '/me/reports', '/admin/teams'].includes(
-                  route.path,
-                )),
+              (link.path === '/tools' &&
+                (route.path.startsWith('/tools/') ||
+                  ['/me/tool-feedback', '/me/tool-submissions', '/admin/tools'].includes(
+                    route.path,
+                  ))) ||
+              (link.path === '/teams' &&
+                (route.path.startsWith('/teams/') ||
+                  ['/me/teams', '/me/applications', '/me/reports', '/admin/teams'].includes(
+                    route.path,
+                  ))),
           }"
         >
           <ClubIcon :name="link.icon" />{{ link.label }}

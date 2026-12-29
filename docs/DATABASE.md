@@ -1,8 +1,8 @@
 # PostgreSQL 实体关系与状态
 
-## 阶段 7 已应用迁移
+## 阶段 8 已应用迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 22 张应用表和 team_catalogue 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 26 张应用表和 team_catalogue 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
@@ -12,6 +12,13 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | [0004](../backend/migrations/0004_club.up.sql) | club_profile 单例、activities、activity_registrations。活动公开 UUID、版本、方式和时间约束，每人每活动一份。 | [回退脚本](../backend/migrations/0004_club.down.sql) 独占检查，有活动或资料已更新时禁止回退。 |
 | [0005](../backend/migrations/0005_teams.up.sql) | 队伍、专属房间、成员期间、招募、修订、审核、申请、通知、评论、点赞、举报和幂等键。 | [回退脚本](../backend/migrations/0005_teams.down.sql) 在回退前检查队伍和请求键，有数据则拒绝。 |
 | [0006](../backend/migrations/0006_chat.up.sql) | 公告版本、房间和成员期间组合外键、消息序列、去重键、到期索引、独立案件证据。 | [回退脚本](../backend/migrations/0006_chat.down.sql) 遇到消息、案件、已使用的序号、公告版本变更或禁言记录会拒绝回退。 |
+| [0007](../backend/migrations/0007_tools.up.sql) | 工具投稿、条目、决定记录、失效反馈及其索引。 | [回退脚本](../backend/migrations/0007_tools.down.sql)锁定四表，任一有数据时拒绝执行。 |
+
+### 工具关系与生命周期
+
+- 每个用户可有多份 tool_submissions。同一用户、同一 url_key 只能有一份 pending。退回后可带版本修订重提，审核锁定投稿、校验版本与回避关系。approved 与创建 tools、记录决定和审计同事务提交。
+- 每份投稿最多对应一个 tools 条目，条目有独立版本。全表唯一 url_key 保留下架地址。可空且唯一的 featured_rank 取 1–3，下架同事务清空推荐位。收录冲突回滚，另一份投稿仍待处理。
+- 每份投稿对应多条 tool_events，保留决定所针对的投稿轮次或条目版本、经办人、原因与时间。审计只记结构化引用。每个工具可有多份 tool_feedback，每份冻结所见名称、地址和版本，同人同版本至多一份未结反馈。处理时锁定条目和反馈，校验版本。仅同版本允许联动下架。
 
 ### 群聊关系与生命周期
 
@@ -68,7 +75,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | chat_messages | room_id、seq、membership_id、client_id、body、quote_seq?、sent_at、hidden_at? | (room_id,seq) 唯一支持双向游标，(membership_id,client_id) 唯一去重。引用限定同房间、较早且可见。按时间分批清理。 |
 | notifications | recipient_id、kind、team_id、read_at? | 由业务状态转换防重，按接收人、时间和编号索引。只含提示及资源编号。 |
 | tool_submissions、tools | 投稿作者、名称、原链、体验、轮次、审核状态。条目按投稿唯一，分类、用途、标签、指南、费用、登录、url_key、url、checked_at、checked_by、listed、featured_rank? | 发布条目规范网址唯一，推荐位非空唯一。下架清推荐位，换链经核验。 |
-| review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、下架和恢复记录。工具审核在阶段 8 扩展。 |
+| review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、下架和恢复记录。工具决定由 tool_events 单独记录。 |
 | chat_reports | id、room_id、seq、reporter_id、kind、evidence、review_due_at、resolved_at?、outcome? | 逐条举报，证据是独立密文，按复核及销毁期限建索引。 |
 | reports、report_evidence（阶段 9 规划） | 类别、目标类型及 ID、target_version、reporter_id、assignee_id?、说明、状态、处理结果。证据按案件关联，最小快照、expires_at、延长理由? | 类型与目标组合校验，其他异常可无目标。创建时事务校验存在和可见性。队列按状态时间，证据独立权限。 |
 | sanctions、audit_events | 账号处罚类型、对象、原因、起止、撤销时间。审计关联操作者、动作、对象、案件?、原因码、版本、request_id | 按用户和生效期检索。封禁与 users 状态同事务更新。审计仅追加，不保存正文。 |
@@ -85,6 +92,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | 招募读状态 | 解散 → 下架 → 队长封禁暂停 → 主动关闭 → 截止 → 满员 → 招募中，首个命中生效 | 仅最后一种可申请和出现在首页列表。前三者对外隐藏，下架和暂停期间当前成员仍可查看本队详情，关闭、截止、满员仍可讨论。重新开放或延期重新校验。 |
 | 申请 | pending → approved / rejected / withdrawn / expired / cancelled | 队长决定、本人撤回、时间到期或关闭等取消。终态不得重复处理。满员不批准也不清空队列。结果和失效原因写通知。 |
 | 成员 | 无 → active → left / removed / dissolved | 仅创建队伍和批准申请产生。离开后释放位置，历史不删除。再次入队新建期间。转让须为另一活跃、未封禁成员，原队长转普通成员后方可退出。 |
+| 工具反馈 | 待处理 → 已结案 | 处理结果、经办人和时间同时写入。不可重复结案，旧版本反馈不得下架当前条目。 |
 | 工具 | pending → returned → pending 或 pending → approved | 通过与收录原子提交，listed ↔ unlisted 由管理员核验，失效反馈不自动下架。 |
 | 评论与案件 | visible → deleted / hidden。公开举报待处理 → 结案，阶段 9 增加指派 | 删除取消置顶，违规内容隐藏。结案须理由、处理者和时间。敏感证据访问另记审计。 |
 

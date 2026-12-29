@@ -8,6 +8,7 @@ import SignalBackdrop from '@/components/SignalBackdrop.vue'
 import FlowArt from '@/components/FlowArt.vue'
 import { useResource, safeLink, type Club } from '@/lib/club'
 import ActivityFeed from '@/components/ActivityFeed.vue'
+import FeaturedTools from '@/components/tools/FeaturedTools.vue'
 import LatestTeams from '@/components/teams/LatestTeams.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 const deck = ref<InstanceType<typeof SwipeDeck>>()
@@ -75,6 +76,7 @@ function join() {
       </section>
     </div>
     <LatestTeams />
+    <FeaturedTools />
     <section
       id="join"
       data-slide="入会指南"
@@ -395,12 +397,12 @@ function join() {
     font-size: 14px;
   }
   .home-deck :deep(.swipe-tabs) {
-    justify-content: flex-start;
-    gap: 24px;
+    justify-content: space-between;
+    gap: 4px;
   }
   .home-deck :deep(.swipe-tabs button) {
     flex: none;
-    font-size: 16px;
+    font-size: clamp(14px, 4vw, 16px);
   }
   .home-deck :deep(.swipe-tabs button[aria-pressed='true']::after) {
     width: 100%;

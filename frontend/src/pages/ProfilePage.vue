@@ -75,8 +75,17 @@ async function act(action: 'save' | 'logout') {
         <RouterLink to="/me/applications" class="inline-flex min-h-11 items-center"
           >我的申请</RouterLink
         >
+        <RouterLink to="/me/tool-submissions" class="inline-flex min-h-11 items-center"
+          >我的投稿</RouterLink
+        >
+        <RouterLink to="/me/tool-feedback" class="inline-flex min-h-11 items-center"
+          >我的反馈</RouterLink
+        >
         <RouterLink to="/me/reports" class="inline-flex min-h-11 items-center">我的举报</RouterLink>
       </div>
+      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+        ><RouterLink to="/admin/tools">工具管理</RouterLink></Button
+      >
       <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/teams">组队审核</RouterLink></Button
       >

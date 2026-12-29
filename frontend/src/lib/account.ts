@@ -61,6 +61,10 @@ const destinations = new Set([
   '/me/reports',
   '/admin/teams',
   '/tools',
+  '/tools/new',
+  '/me/tool-submissions',
+  '/me/tool-feedback',
+  '/admin/tools',
   '/me',
   '/messages',
   '/notifications',
@@ -70,7 +74,7 @@ export function returnPath(value: unknown) {
   return typeof value === 'string' &&
     (destinations.has(value) ||
       value === '/admin/club' ||
-      /^\/messages\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value) ||
+      /^\/(?:messages|tools)\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value) ||
       /^\/teams\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}(?:\/edit|#apply|#discussion)?$/i.test(
         value,
       ) ||

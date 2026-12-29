@@ -6,6 +6,7 @@
 - Q8 已扩展。后台每个活动可选站内表单、核验外链或无需报名。公开分享使用活动 UUID，站内报名须登录并同意用途。首份报名后锁定题目、方式和活动结束时间。管理员导出须审计且防公式注入，报名记录于活动结束 90 天后清理。禁止将答案写入日志或审计。以 backend/src/club、迁移 0004 和活动端到端回归为准。
 - 招募先公开后审，重要修改原编号复审。工具先审后发布。缺额按总容量和有效成员计算。申请批准、成员和通知原子提交。停招不解散。一个队伍一个房间，撤权覆盖所有连接、历史和推送。管理员按案件访问最小证据。
 - 阶段 6 的组队逻辑见 backend/src/teams、迁移 0005 与 frontend/src/components/teams。变更单队数据先锁队伍再复核状态。使用成员期间 UUID 操作名册，禁止复用已结束的期间。房间、入队边界、通知已落库。阶段 7 的群聊逻辑见 backend/src/chat、迁移 0006 和 frontend/src/lib/chat.ts。消息落库后仅广播编号，内容投递逐帧复核当前成员期间及会话，历史及引用不跨期间。举报仅冻结单条证据，生产设置独立 CHAT_EVIDENCE_KEY。改协议同步 docs/WEBSOCKET.md 及多端实库回归。
+- 阶段 8 工具见 backend/src/tools、迁移 0007、frontend/src/components/tools 和 tests/e2e/tools.spec.ts（frontend 下）。投稿与公开条目分离，管理员必须人工核验且不得自审。规范地址只用于查重，跳转按条目编号和版本再查上架状态。失效反馈冻结所见版本，禁止用旧反馈下架新版本。修改时同步测试首页、搜索、详情和旧跳转。
 - 单仓库模块化单体。frontend 用 Vue 3 script setup、严格 TypeScript、Vite、Router、Pinia、Tailwind CSS 和 shadcn-vue。backend 用 Rust、Axum、Tokio、SQLx、Serde、tracing、utoipa。PostgreSQL 和 SQLx Migrations 管理数据。单实例 Axum WebSocket，无 Redis、消息队列。部署与 CI 分离。
 - HTTP /api/v1，实时协议见 docs/WEBSOCKET.md。服务端负责权限、时间、输入、状态与并发。安全 Rust，错误传播，避免阻塞。前端区分加载、空、失败及权限状态，优先移动端。禁止日志泄密和伪造测试结果。
 - frontend/src 放界面与请求逻辑，backend/src 放 HTTP、配置、数据和权限模块，backend/migrations 放迁移，scripts 放本地工具，deploy 放部署配置。详细设计见 docs/ARCHITECTURE.md。

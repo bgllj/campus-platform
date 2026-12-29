@@ -74,7 +74,42 @@ export const router = createRouter({
       component: () => import('./pages/TeamReview.vue'),
       meta: { title: '组队审核', member: true, admin: true },
     },
-    { path: '/tools', name: 'tools', component: section, meta: { title: '找工具' } },
+    {
+      path: '/tools',
+      name: 'tools',
+      component: () => import('./pages/ToolsPage.vue'),
+      meta: { title: '找工具' },
+    },
+    {
+      path: '/tools/:id([a-fA-F0-9-]{36})',
+      name: 'tool',
+      component: () => import('./pages/ToolDetail.vue'),
+      meta: { title: '工具详情' },
+    },
+    {
+      path: '/tools/new',
+      name: 'tool-new',
+      component: () => import('./pages/ToolInbox.vue'),
+      meta: { title: '推荐工具', member: true },
+    },
+    {
+      path: '/me/tool-submissions',
+      name: 'submissions',
+      component: () => import('./pages/ToolInbox.vue'),
+      meta: { title: '我的投稿', member: true },
+    },
+    {
+      path: '/me/tool-feedback',
+      name: 'tool-feedback',
+      component: () => import('./pages/ToolInbox.vue'),
+      meta: { title: '我的反馈', member: true },
+    },
+    {
+      path: '/admin/tools',
+      name: 'tool-admin',
+      component: () => import('./pages/ToolAdmin.vue'),
+      meta: { title: '工具管理', member: true, admin: true },
+    },
     {
       path: '/messages/:id([a-fA-F0-9-]{36})?',
       name: 'messages',

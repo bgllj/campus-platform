@@ -190,6 +190,7 @@ pub(crate) fn routes(pool: PgPool, settings: Settings) -> Router {
         .merge(crate::club::routes())
         .merge(crate::teams::routes())
         .merge(crate::chat::routes())
+        .merge(crate::tools::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), boundary))
         .with_state(state)
 }

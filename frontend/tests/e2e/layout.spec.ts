@@ -38,9 +38,18 @@ for (const width of [320, 375, 390, 640, 768, 1024, 1440]) {
     await nav.getByText('找工具').click()
     await expect(page.getByRole('heading', { name: '找工具' })).toBeVisible()
     await page.reload()
-    await expect(page.getByText('工具目录尚未开放')).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: '搜索工具' })).toBeVisible()
+    const search = page.getByRole('button', { name: '搜索', exact: true })
+    await expect(search).toBeInViewport()
+    expect(
+      await search.evaluate((node) => {
+        const text = document.createRange()
+        text.selectNodeContents(node)
+        return text.getClientRects().length
+      }),
+    ).toBe(1)
     await noOverlap(page)
-    await page.getByRole('link', { name: '返回首页' }).click()
+    await nav.getByText('首页', { exact: true }).click()
     await expect(page.getByRole('heading', { name: '计算机协会' })).toBeVisible()
   })
 }
@@ -82,7 +91,7 @@ test('会话请求失败不阻断公开页，单独重试后恢复', async ({ pa
   await page.goto('/')
   await expect(page.getByRole('button', { name: '重试登录状态' })).toBeVisible()
   await page.getByRole('navigation').getByText('找工具').click()
-  await expect(page.getByText('工具目录尚未开放')).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: '搜索工具' })).toBeVisible()
   await page.getByRole('button', { name: '重试登录状态' }).click()
   await expect(page.getByRole('link', { name: '登录', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/tools$/)

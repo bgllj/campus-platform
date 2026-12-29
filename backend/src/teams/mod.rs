@@ -10,6 +10,7 @@ mod model;
 pub(crate) use model::check;
 mod moderation;
 mod recruitment;
+use crate::common::{Data, Page, Paging, claim};
 use crate::{
     auth::{Auth, authenticate, writer},
     error::ApiError::{self, *},
@@ -84,30 +85,6 @@ async fn record(
     sqlx::query("INSERT INTO audit_events(request_id,actor_id,resource_type,resource_id,resource_version,action,reason_code,case_id)
  VALUES($1,$2,'team',$3,$4,$5,'TEAM_OPERATION',$6)").bind(r.0).bind(uid).bind(team.audit_id).bind(team.version).bind(action).bind(case_id).execute(&mut **tx).await?;
     Ok(())
-}
-// Claim a key before locking business rows. A failed operation rolls back the claim too.
-async fn claim(
-    tx: &mut Tx,
-    h: &HeaderMap,
-    uid: i64,
-    op: &str,
-    input: impl Serialize,
-) -> Result<(Uuid, bool)> {
-    let key = h
-        .get("Idempotency-Key")
-        .and_then(|k| k.to_str().ok())
-        .and_then(|v| Uuid::parse_str(v).ok())
-        .ok_or(BadRequest)?;
-    let raw = serde_json::to_vec(&input).map_err(|_| BadRequest)?;
-    let hash = ring::digest::digest(&ring::digest::SHA256, &raw);
-    let id = Uuid::new_v4();
-    let (stored,digest):(Uuid,Vec<u8>)=sqlx::query_as("INSERT INTO idempotency_keys(user_id,operation,key,body_digest,resource_id)
- VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,operation,key) DO UPDATE SET key=excluded.key RETURNING resource_id,body_digest")
- .bind(uid).bind(op).bind(key).bind(hash.as_ref()).bind(id).fetch_one(&mut **tx).await?;
-    if digest != hash.as_ref() {
-        return Err(KeyReused);
-    }
-    Ok((stored, stored == id))
 }
 async fn settle(tx: &mut Tx, id: Uuid, kind: &str) -> Result<()> {
     sqlx::query("WITH done AS (UPDATE applications SET state=$2,version=version+1,decided_at=clock_timestamp()

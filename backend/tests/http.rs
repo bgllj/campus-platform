@@ -91,7 +91,7 @@ async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
         .clone()
         .oneshot(Request::get("/api/v1/openapi.json").body(Body::empty())?)
         .await?;
-    let spec = body(response).await?;
+    let spec: Value = serde_json::from_slice(&to_bytes(response.into_body(), 512 * 1024).await?)?;
     let snapshot: Value = serde_json::from_str(include_str!("../../docs/openapi.json"))?;
     assert_eq!(
         spec, snapshot,

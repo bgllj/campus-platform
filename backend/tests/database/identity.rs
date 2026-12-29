@@ -62,8 +62,12 @@ async fn call(
 
 #[path = "activities.rs"]
 mod activities;
+#[path = "actors.rs"]
+mod actors;
 #[path = "teams.rs"]
 mod teams;
+#[path = "tools.rs"]
+mod tools;
 
 async fn request_as(
     app: &Router,

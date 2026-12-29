@@ -336,3 +336,28 @@ async fn capacity_and_revoked_membership_period(pool: PgPool) -> TestResult {
 
 #[path = "chat.rs"]
 mod chat;
+
+#[sqlx::test]
+async fn newest_open_page_skips_non_public_and_closed_teams(pool: PgPool) -> TestResult {
+    let [c, b, d, _] = setup(&pool).await?;
+    let earlier = c.create("/teams", draft()).await?;
+    let later = b.create("/teams", draft()).await?;
+    let closed = d.create("/teams", draft()).await?;
+    sqlx::query("UPDATE recruitments SET closed_at=now() WHERE team_id=$1")
+        .bind(Uuid::parse_str(&closed)?)
+        .execute(&pool)
+        .await?;
+    let path = "/teams?q=qt&category=project&page_size=1";
+    assert_eq!(c.get(path).await?[0]["id"], later);
+    assert_eq!(c.get(&format!("{path}&page=2")).await?[0]["id"], earlier);
+    sqlx::query("UPDATE users SET status='banned' WHERE nickname='同学2'")
+        .execute(&pool)
+        .await?;
+    assert_eq!(c.get(path).await?[0]["id"], earlier);
+    assert_eq!(c.get(&format!("{path}&page=2")).await?, json!([]));
+    assert_eq!(
+        c.send("GET", "/teams?q=%00", Value::Null).await?.status,
+        422
+    );
+    Ok(())
+}

@@ -137,3 +137,37 @@ async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn public_and_rejected_responses_share_browser_protections() -> TestResult {
+    let app = offline_app().await?;
+    for (path, status) in [
+        ("/api/v1/version", 200),
+        ("/api/v1/me/feedback", 401),
+        ("/api/v1/admin/reports", 401),
+        ("/api/v1/missing", 404),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .header("origin", "https://example.invalid")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status().as_u16(), status, "{path}");
+        let h = response.headers();
+        assert_eq!(h["cache-control"], "no-store");
+        assert_eq!(h["x-content-type-options"], "nosniff");
+        assert_eq!(h["referrer-policy"], "no-referrer");
+        assert_eq!(h["cross-origin-resource-policy"], "same-origin");
+        assert!(
+            h["content-security-policy"]
+                .to_str()?
+                .contains("frame-ancestors 'none'")
+        );
+        assert!(h.get("access-control-allow-origin").is_none());
+        assert!(h.get("set-cookie").is_none());
+    }
+    Ok(())
+}

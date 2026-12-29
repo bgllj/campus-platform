@@ -8,7 +8,12 @@ use utoipa::OpenApi;
 async fn main() -> ExitCode {
     // Exclude third-party event bodies: driver messages can contain SQL or personal data.
     tracing_subscriber::registry()
-        .with(Targets::new().with_target("campus_api", tracing::Level::INFO))
+        .with(
+            Targets::new()
+                .with_target("campus_api", tracing::Level::INFO)
+                // Only SQLx's numeric connection timing events. Never include SQL or parameters.
+                .with_target("sqlx::pool::acquire", tracing::Level::INFO),
+        )
         .with(
             tracing_subscriber::fmt::layer()
                 .json()

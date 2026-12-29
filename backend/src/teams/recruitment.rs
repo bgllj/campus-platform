@@ -14,13 +14,30 @@ pub(super) async fn list(
     };
     let (offset, limit) = pg.bounds()?;
     let term = q.q.unwrap_or_default();
-    if term.chars().count() > 64 || q.category.as_deref().is_some_and(|c| !category(c)) {
+    if term.chars().count() > 64
+        || term.contains('\0')
+        || q.category.as_deref().is_some_and(|c| !category(c))
+    {
         return Err(ValidationFailed);
     }
-    let rows=sqlx::query_as(select_sql!("WHERE c.state='open' AND ($2::text IS NULL OR c.category=$2)
- AND (strpos(lower(c.title),lower($3))>0 OR strpos(lower(c.tasks),lower($3))>0 OR strpos(lower(c.skills),lower($3))>0)
- ORDER BY c.published_at DESC,c.id DESC OFFSET $4 LIMIT $5"))
- .bind(uid).bind(q.category).bind(term.trim()).bind(offset).bind(limit).fetch_all(&s.pool).await?;
+    // Search the current revision in feed order. Only qualifying candidates need
+    // the catalogue's live roster, account and avatar lookups. Paginate after state.
+    let rows = sqlx::query_as(select_sql!(
+        @from "FROM recruitments r
+ JOIN recruitment_revisions s ON (s.team_id,s.revision)=(r.team_id,r.current_revision)
+ CROSS JOIN LATERAL (SELECT * FROM team_catalogue t WHERE t.id=r.team_id LIMIT 1) c
+ WHERE r.closed_at IS NULL AND r.removed_at IS NULL AND c.state='open'
+ AND ($2::text IS NULL OR s.category=$2)
+ AND ($3='' OR strpos(lower(s.title),lower($3))>0 OR strpos(lower(s.tasks),lower($3))>0 OR strpos(lower(s.skills),lower($3))>0)
+ ORDER BY r.published_at DESC,r.team_id DESC OFFSET $4 LIMIT $5"
+    ))
+    .bind(uid)
+    .bind(q.category)
+    .bind(term.trim())
+    .bind(offset)
+    .bind(limit)
+    .fetch_all(&s.pool)
+    .await?;
     Ok(pg.page(rows))
 }
 /// 我的队伍

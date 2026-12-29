@@ -276,3 +276,29 @@ async fn evidence_scope_retention_redaction_and_account_mute(pool: PgPool) -> Te
     server.abort();
     Ok(())
 }
+
+#[sqlx::test]
+async fn recusal_and_assignment_precede_queue_pagination(pool: PgPool) -> TestResult {
+    let [reporter, _, other, admin] = setup(&pool).await?;
+    sqlx::query("UPDATE users SET role='admin' WHERE nickname='同学3'")
+        .execute(&pool)
+        .await?;
+    let body = json!({"explanation":"小屏表单显示问题"});
+    admin.create("/feedback", body.clone()).await?;
+    let busy = reporter.create("/feedback", body.clone()).await?;
+    take(&other, &busy).await?;
+    let free = reporter.create("/feedback", body.clone()).await?;
+    let mine = reporter.create("/feedback", body).await?;
+    take(&admin, &mine).await?;
+    let first = admin.get("/admin/reports?page_size=1").await?;
+    assert_eq!(first[0]["id"], mine);
+    assert_eq!(first[0]["explanation"], "小屏表单显示问题");
+    let second = admin.get("/admin/reports?page=2&page_size=1").await?;
+    assert_eq!(second[0]["id"], free);
+    assert!(second[0]["explanation"].is_null());
+    assert_eq!(
+        admin.get("/admin/reports?page=3&page_size=1").await?,
+        json!([])
+    );
+    Ok(())
+}

@@ -112,11 +112,23 @@ pub fn check(s: &str, max: usize) -> Result<()> {
                 | "ai"
         )
     });
+    // Allow course topics such as “HTTP 协议”. Do not whitelist schemes,
+    // domains, or unrelated contact information in the same sentence.
+    let scheme = flat.contains("http")
+        && raw
+            .replace("https 协议", "协议")
+            .replace("http 协议", "协议")
+            .replace("https协议", "协议")
+            .replace("http协议", "协议")
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect::<String>()
+            .contains("http");
     if number
+        || scheme
         || domain
         || raw.contains(['@', '\u{200b}', '\u{200d}', '\u{202e}'])
         || [
-            "http",
             "www",
             "微信",
             "微号",
@@ -340,6 +352,7 @@ mod tests {
     #[test]
     fn risk_rules() {
         for s in [
+            "HTTP 协议讨论 https://example.org",
             "Ｑ Ｑ",
             "https : //abc",
             "微 信",
@@ -354,6 +367,8 @@ mod tests {
             assert!(matches!(check(s, 200), Err(UnsafeContent)), "{s}");
         }
         for s in [
+            "HTTP 协议学习小组",
+            "复习 HTTPS协议与网络分层",
             "C++、Qt 6.8",
             "周一 19:30 至 21:30",
             "周六 14:00-16:00",

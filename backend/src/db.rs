@@ -8,6 +8,11 @@ const DB_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub fn pool(config: &Config) -> PgPool {
     PgPoolOptions::new()
+        .acquire_time_level(if std::env::var("POOL_TIMING").as_deref() == Ok("1") {
+            log::LevelFilter::Info
+        } else {
+            log::LevelFilter::Off
+        })
         .min_connections(0)
         .max_connections(config.max_connections)
         .acquire_timeout(DB_TIMEOUT)

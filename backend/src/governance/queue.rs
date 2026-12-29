@@ -121,17 +121,38 @@ pub(super) async fn list(
 ) -> Result<Json<Page<CaseSummary>>> {
     let uid = auth(&s, &h).await?;
     let (offset, limit) = pg.bounds()?;
-    let rows=sqlx::query_as("SELECT f.id,f.topic,f.version,coalesce(f.assigned_to=$1,false) AS mine,
- CASE WHEN f.assigned_to=$1 THEN v.subject END AS subject,
- CASE WHEN f.assigned_to=$1 THEN f.explanation END AS explanation,
- CASE WHEN f.assigned_to=$1 THEN v.excerpt END AS excerpt,coalesce(v.current_target,false) AS current,
- coalesce(v.punishable,false) AS punishable,coalesce(v.due_at<=now(),false) AS overdue,f.created_at
- FROM case_files f JOIN case_overview v ON v.id=f.id
- WHERE f.resolved_at IS NULL AND can_handle(f,$1)
- AND (f.assigned_to IS NULL OR f.assigned_to=$1 OR f.assigned_at<=now()-interval '30 days'
- OR NOT EXISTS(SELECT FROM users u WHERE u.id=f.assigned_to AND u.status='active' AND u.role='admin' AND can_handle(f,u.id)))
- ORDER BY overdue DESC, mine DESC,f.created_at,f.id OFFSET $2 LIMIT $3")
- .bind(uid).bind(offset).bind(limit).fetch_all(&s.pool).await?;
+    // Sort narrow keys, check recusal and assignment before LIMIT, then load
+    // details for the visible page only. All three steps share one snapshot.
+    let rows = sqlx::query_as(
+        "WITH ordered AS MATERIALIZED (
+ SELECT f.id, f.created_at, coalesce(f.assigned_to=$1,false) AS mine,
+        coalesce(r.review_due_at<=now(),false) AS overdue
+ FROM case_files f LEFT JOIN chat_reports r ON f.topic='message' AND r.id=f.id
+ WHERE f.resolved_at IS NULL
+ ORDER BY overdue DESC, mine DESC,f.created_at,f.id
+), picked AS MATERIALIZED (
+ SELECT o.* FROM ordered o
+ CROSS JOIN LATERAL (
+   SELECT f.id FROM case_files f WHERE f.id=o.id AND can_handle(f,$1)
+     AND (f.assigned_to IS NULL OR f.assigned_to=$1 OR f.assigned_at<=now()-interval '30 days'
+       OR NOT EXISTS(SELECT FROM users u WHERE u.id=f.assigned_to AND u.status='active'
+                     AND u.role='admin' AND can_handle(f,u.id))) LIMIT 1
+ ) allowed
+ ORDER BY o.overdue DESC,o.mine DESC,o.created_at,o.id OFFSET $2 LIMIT $3
+)
+ SELECT p.id,v.topic,v.version,p.mine,
+ CASE WHEN p.mine THEN v.subject END AS subject,
+ CASE WHEN p.mine THEN v.explanation END AS explanation,
+ CASE WHEN p.mine THEN v.excerpt END AS excerpt, coalesce(v.current_target,false) AS current,
+ coalesce(v.punishable,false) AS punishable,p.overdue,p.created_at
+ FROM picked p CROSS JOIN LATERAL (SELECT * FROM case_overview v WHERE v.id=p.id LIMIT 1) v
+ ORDER BY p.overdue DESC,p.mine DESC,p.created_at,p.id",
+    )
+    .bind(uid)
+    .bind(offset)
+    .bind(limit)
+    .fetch_all(&s.pool)
+    .await?;
     Ok(pg.page(rows))
 }
 

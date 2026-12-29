@@ -1,8 +1,11 @@
 //! One team is the serialization boundary for roster, recruitment and discussion changes.
-macro_rules! select_sql { ($tail:literal)=>{concat!("SELECT c.*,
+macro_rules! select_sql {
+    ($tail:literal) => { select_sql!(@from " FROM team_catalogue c ", $tail) };
+    (@from $($source:literal),+) => { concat!("SELECT c.*,
  EXISTS(SELECT FROM team_memberships m WHERE m.team_id=c.id AND m.user_id=$1 AND m.ended_at IS NULL) member,
  EXISTS(SELECT FROM applications a WHERE a.team_id=c.id AND a.applicant_id=$1 AND a.state='pending' AND NOT c.expired) pending
- FROM team_catalogue c ",$tail)}; }
+ ", $($source),+) };
+}
 mod discussion;
 mod inbox;
 mod members;

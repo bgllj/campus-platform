@@ -7,6 +7,7 @@ pub(super) async fn suggest_tool(
     Json(input): Json<ToolProposal>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     if input.version.is_some() {
         return Err(ValidationFailed);
     }
@@ -41,6 +42,7 @@ pub(super) async fn resubmit_tool(
     Json(input): Json<ToolProposal>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     let version = input.version.ok_or(ValidationFailed)?;
     let (url, key) = input.validate()?;
     let current:i64=sqlx::query_scalar("SELECT version FROM tool_submissions WHERE id=$1 AND author_id=$2 AND state='returned' FOR UPDATE")

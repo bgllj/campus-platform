@@ -60,6 +60,7 @@ const destinations = new Set([
   '/me/applications',
   '/me/reports',
   '/admin/teams',
+  '/admin/reports',
   '/tools',
   '/tools/new',
   '/me/tool-submissions',

@@ -2,15 +2,15 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 8 可用的系统接口
+## 阶段 9 可用的系统接口
 
-当前契约共 66 条路径和 76 个操作。阶段 8 新增 14 个工具分享 HTTP 操作。
+当前契约共 74 条路径和 84 个操作。阶段 9 新增 8 个操作，并更新原有队列与结案契约。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.8.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.9.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
 | /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及20 张应用表及组队视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
@@ -96,7 +96,7 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 | GET /notifications，PUT /notifications/{id}/read | 本人站内通知及已读。before 使用上一批末条通知 UUID，每批至多 12 条。重复标记安全。 |
 | POST /reports、GET /me/reports | team_id、revision、可选 comment_id 和 explanation。限制同人对同一版本同一目标的未结举报。本人查询仅返回进度和处置摘要。 |
 | GET /admin/recruitments，POST /admin/recruitments/{id}/reviews | 独立管理员查看，待审优先。version、revision、action 为 approve 或 remove，reason 为 1–300 字。 |
-| GET /admin/reports，POST /admin/reports/{id}/resolution | 仅可处理的未结举报，按先后排序。action 为 remove 或 dismiss，附 reason。处置和审计同事务。 |
+| GET /admin/reports，POST /admin/reports/{id}/resolution | 原编号进入阶段 9 统一队列。结案前需要领取，具体约束见下文。 |
 
 名册为最多 100 人的数组。队长查看待审批申请按最早提交优先。时间字段用 RFC 3339。申请与招募管理使用各自 version，审核时再比对 revision。正文触发安全规则返回 422 UNSAFE_CONTENT。普通用户不能通过审核路由读取受限内容。
 
@@ -132,14 +132,23 @@ publication 含 name（60 字内）、url（HTTPS，最多 1200 字节）、summ
 
 地址被拒绝返回 422 INVALID_TOOL_URL。409 DUPLICATE_TOOL、RANK_TAKEN、FEEDBACK_PENDING 分别提示同址已存在、推荐位冲突和已有待处理反馈。STALE_VERSION 要求重读和确认，不能覆盖新决定。
 
-## 后续管理端
+## 阶段 9 反馈与治理
 
-以下在阶段 6 的招募和举报接口基础上扩展。路径另加 /admin，限管理员。各队列 GET 列表和 GET /{id} 详情，按状态、提交时间分页。正文和证据按职责隔离。管理决定须鉴权、校验版本和理由，写同事务审计。
+均使用 /api/v1 前缀，所有写入要求同源 Origin、会话 Cookie 和 X-CSRF-Token。后台路由限管理员，按案件当事人与队伍历史回避。列表沿用 page 和 page_size。除提交反馈外，写操作都要提交当前案件 version。客户端在写入完成后重新加载。
 
 | 路径与操作 | 约束 |
 |---|---|
-| /reports，POST /reports/{id}/assign、/reports/{id}/evidence-access、/reports/{id}/resolution | 指派、按案访问与结案。证据不进入普通详情。旧版本需重新核实。 |
-| POST /sanctions、/sanctions/{id}/revoke、/content-actions | 指定用户禁言、封禁、解除，或按案件隐藏违规内容。无管理员通用聊天历史接口。 |
+| POST /feedback | 需 Idempotency-Key。仅 explanation 为其他异常或申诉。附 team_id、revision、可选 comment_id 时举报对应作者。每人每 10 分钟最多 10 次新请求，禁止直接指定 user_id。 |
+| GET /me/feedback | 本人 items、has_more、muted_until。记录仅含 id、topic、assigned、created_at、outcome。工具失效见 /me/tool-feedback。 |
+| GET /admin/reports | 可领取与本人经办的未结案件，逾期优先。领取前不返回问题说明、昵称和摘录。消息案件始终不含消息正文。 |
+| POST /admin/reports/{id}/assign | action 为 claim 或 release。自领或交回。重新领取、交回使旧版本失效。 |
+| POST /admin/reports/{id}/evidence-access | purpose 取 verify（核对违规）或 risk（风险评估）。仅在有效复核期内且经办人匹配时返回 body、sent_at。每位经办人每分钟最多 20 次。 |
+| POST /admin/reports/{id}/review | 已到复核期限的消息案，purpose 取 pending（仍待核验）或 appeal（申诉复核）。登记后复核期延长 30 天，版本递增。 |
+| POST /admin/reports/{id}/resolution | action 取 dismiss（核查未发现违规）、resolve（记录结果）、remove（隐藏原内容）。reason 为 1–300 字可公开结果。resolve 或 remove 可携带 sanction，mute 需 minutes 取 1–10080，ban 不传期限。消息处罚或隐藏须同一经办人在当前案件版本完成取证。 |
+| GET /admin/sanctions、POST /admin/sanctions/{id}/revoke | 查看有效处罚，按处罚编号、案件 version 和 reason 解除。解除封禁后须重新登录。 |
+| GET /admin/case-events | 经回避过滤的结构化案件事件，按最新操作优先。无证据、用户说明、处理正文和凭据。 |
+
+403 ACCOUNT_MUTED 表示账号禁言。未获指派、涉案或未完成取证时禁止查阅或处罚。409 STALE_VERSION 表示案件已流转或原目标过时。过时目标可记录核查结果，禁止影响新版本。审计失败不返回证据，处置事务回滚。
 
 ## 业务异常规划
 

@@ -7,6 +7,9 @@ mod common;
 pub mod config;
 pub mod db;
 pub mod error;
+mod evidence_store;
+mod governance;
+pub use evidence_store::rotate_evidence;
 mod teams;
 pub mod telemetry;
 mod tools;
@@ -94,6 +97,7 @@ impl utoipa::Modify for Metadata {
         document.merge(teams::TeamsDoc::openapi());
         document.merge(chat::ChatDoc::openapi());
         document.merge(tools::ToolDoc::openapi());
+        document.merge(governance::GovernanceDoc::openapi());
         use utoipa::openapi::{
             Ref, RefOr,
             content::Content,
@@ -124,8 +128,9 @@ impl utoipa::Modify for Metadata {
             .flatten()
             {
                 let teams = op.tags.as_ref().is_some_and(|tags| {
-                    tags.iter()
-                        .any(|v| v.starts_with("teams") || v == "chat" || v == "tools")
+                    tags.iter().any(|v| {
+                        v.starts_with("teams") || v == "chat" || v == "tools" || v == "governance"
+                    })
                 });
                 let mut error = |code: &str, description: &str| {
                     op.responses
@@ -189,7 +194,7 @@ impl utoipa::Modify for Metadata {
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "计算机协会", description = "系统端点、账号、协会、活动、报名、组队、讨论、实时群聊与工具分享服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
+    info(title = "计算机协会", description = "系统端点、账号、协会、活动、报名、组队、讨论、实时群聊、工具分享与反馈治理服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。"),
     modifiers(&Metadata),
     paths(version, live, ready, spec),
     components(schemas(

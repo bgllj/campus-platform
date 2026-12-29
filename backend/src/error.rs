@@ -13,6 +13,7 @@ pub enum ApiError {
     BadRequest,
     Unauthenticated,
     Forbidden,
+    AccountMuted,
     NotFound,
     MethodNotAllowed,
     Conflict,
@@ -41,6 +42,7 @@ impl ApiError {
         match self {
             Self::BadRequest => (S::BAD_REQUEST, "请求格式错误"),
             Self::Unauthenticated => (S::UNAUTHORIZED, "请先登录"),
+            Self::AccountMuted => (S::FORBIDDEN, "账号禁言中，可在我的举报查看期限或申诉"),
             Self::Forbidden => (S::FORBIDDEN, "无操作权限"),
             Self::NotFound => (S::NOT_FOUND, "资源不存在"),
             Self::MethodNotAllowed => (S::METHOD_NOT_ALLOWED, "请求方法不支持"),

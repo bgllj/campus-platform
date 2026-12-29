@@ -91,15 +91,7 @@ export type Notice = {
   seen: boolean
   created_at: string
 }
-export type Case = {
-  id: string
-  team_id: string
-  revision: number
-  comment_id: string | null
-  explanation: string
-  outcome: string | null
-  excerpt: string | null
-}
+
 export const warning = '请在站内交流。不要留下联系方式或链接，切勿转账或支付押金。'
 export function risky(text: string) {
   return /https?|www|@|\.(com|cn|net|org|io|cc|xyz|site|top)\b|q[\W_]*q|微[\W_]*信|加[微v群]|群号|押金|转账|扫码|二维码|保证金|先付|(?:\d[\s._-]*){5}/i.test(

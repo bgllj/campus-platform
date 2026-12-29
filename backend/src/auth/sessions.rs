@@ -229,6 +229,9 @@ pub(super) async fn edit(
     let owner=sqlx::query_scalar::<_,i64>("SELECT user_id FROM sessions WHERE id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE")
         .bind(who.session).fetch_optional(&mut *tx).await?.ok_or(ApiError::Unauthenticated)?;
     who.actor.require_owner(owner)?;
+    if name.is_some() || input.avatar_consent == Some(true) {
+        crate::governance::may_post(&mut tx, owner).await?;
+    }
     if let Some(consent) = input.avatar_consent.filter(|v| *v != existing) {
         sqlx::query("DELETE FROM avatar_cache WHERE user_id=$1")
             .bind(owner)

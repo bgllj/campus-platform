@@ -334,13 +334,6 @@ pub(super) struct Review {
     pub action: String,
     pub reason: String,
 }
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Resolution {
-    pub action: String,
-    pub reason: String,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

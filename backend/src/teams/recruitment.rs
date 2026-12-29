@@ -73,6 +73,7 @@ pub(super) async fn publish(
     Json(v): Json<Recruitment>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     let uid = a.user_id();
     let (id, new) = claim(&mut tx, &h, uid, "publish", &v).await?;
     if !new {
@@ -113,6 +114,7 @@ pub(super) async fn edit(
     Json(v): Json<Recruitment>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     let uid = a.user_id();
     let t = lock(&mut tx, id, uid).await?;
     t.captain(uid)?;
@@ -172,6 +174,7 @@ pub(super) async fn reopen(
     Json(v): Json<TeamVersion>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     let t = lock(&mut tx, id, a.user_id()).await?;
     t.captain(a.user_id())?;
     t.version(v.version)?;

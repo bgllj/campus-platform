@@ -83,6 +83,9 @@ async function act(action: 'save' | 'logout') {
         >
         <RouterLink to="/me/reports" class="inline-flex min-h-11 items-center">我的举报</RouterLink>
       </div>
+      <Button v-if="account.profile?.role === 'admin'" as-child class="mt-5 mr-2"
+        ><RouterLink to="/admin/reports">反馈与治理</RouterLink></Button
+      >
       <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/tools">工具管理</RouterLink></Button
       >

@@ -78,7 +78,14 @@ test('管理员发起报名，分享后登录回跳、提交、回执、权限�
   await expect(member).toHaveURL(/\/teams$/)
   await member.goto(link)
   await member.getByRole('button', { name: '报名表', exact: true }).click()
-  await member.getByText('登录后填写').click()
+  const fillForm = member.getByRole('link', { name: '登录后填写', exact: true })
+  await expect(fillForm).toBeInViewport({ ratio: 1 })
+  await fillForm.click()
+  await expect(member).toHaveURL(
+    (url) =>
+      url.pathname === '/login' &&
+      url.searchParams.get('next') === new URL(link).pathname + '#signup',
+  )
   await login(member, email)
   await expect(member).toHaveURL(link + '#signup')
   const submit = member.getByRole('button', { name: '提交报名' })
@@ -96,6 +103,7 @@ test('管理员发起报名，分享后登录回跳、提交、回执、权限�
   await member.getByRole('button', { name: '报名表', exact: true }).click()
   await expect(member.getByLabel('最想解决的问题')).toHaveValue('=1+2,测试')
   await advance('下一题')
+  await expect(member.getByLabel('刚入门')).toBeInViewport({ ratio: 1 })
   await member.getByLabel('刚入门').check()
   await advance('下一题')
   await member.getByLabel('前端').check()

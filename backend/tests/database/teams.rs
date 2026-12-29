@@ -204,12 +204,20 @@ async fn public_discussion_and_reports(pool: PgPool) -> TestResult {
             json!({"team_id":id,"revision":1,"comment_id":nested,"explanation":"其他违规"}),
         )
         .await?;
+    assert!(admin.get("/admin/reports").await?[0]["excerpt"].is_null());
+    admin
+        .ok(
+            "POST",
+            &format!("/admin/reports/{report}/assign"),
+            json!({"action":"claim","version":1}),
+        )
+        .await?;
     assert_eq!(admin.get("/admin/reports").await?[0]["excerpt"], "想报名");
     admin
         .ok(
             "POST",
             &format!("/admin/reports/{report}/resolution"),
-            json!({"action":"remove","reason":"垃圾广告"}),
+            json!({"action":"remove","reason":"垃圾广告","version":2}),
         )
         .await?;
     assert_eq!(b.get(&thread).await?.as_array().ok_or("replies")?.len(), 1);

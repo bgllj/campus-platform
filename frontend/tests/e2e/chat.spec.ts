@@ -1,28 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
-import { randomUUID } from 'node:crypto'
-import { register, login, audit } from './accounts'
-async function member(page: Page, name: string) {
-  const email = await register(page, name)
-  await page.goto('/login')
-  await login(page, email)
-  await expect(page.getByRole('link', { name: '队伍群聊', exact: true })).toBeVisible()
-  const me = await page.request.get('/api/v1/me')
-  const csrf = (await me.json()).data.csrf_token as string
-  return async (path: string, data: object) => {
-    const response = await page.request.post('/api/v1' + path, {
-      data,
-      headers: {
-        Origin: 'http://127.0.0.1:5173',
-        'X-CSRF-Token': csrf,
-        'Idempotency-Key': randomUUID(),
-      },
-    })
-    expect(response.status(), path).toBe(200)
-    return (await response.json()).data as string
-  }
-}
+import { member, moderator, audit } from './accounts'
 test('双端群聊、断线补读、受限引用、公告、举报、禁言与多端撤权', async ({ page, browser }) => {
-  test.setTimeout(110000)
+  test.setTimeout(180000)
   const phone = await browser.newContext({
     viewport: { width: 375, height: 812 },
     isMobile: true,
@@ -121,6 +100,33 @@ test('双端群聊、断线补读、受限引用、公告、举报、禁言与�
   await b.goto('/me/reports')
   await expect(b.getByRole('heading', { name: '群消息举报' })).toBeVisible()
   await expect(b.getByText('周六下午一起排版')).toHaveCount(0)
+  const staff = await browser.newContext()
+  const admin = await staff.newPage()
+  admin.on('dialog', (d) => d.accept())
+  await moderator(admin, '消息核验员')
+  await admin
+    .getByRole('article')
+    .filter({ hasText: '群消息举报' })
+    .getByRole('button', { name: '领取案件' })
+    .first()
+    .click()
+  await expect(admin.getByText('周六下午一起排版')).toHaveCount(0)
+  await expect(btn(admin, '查看单条证据')).toBeDisabled()
+  await admin.getByLabel('查阅用途').selectOption('verify')
+  await btn(admin, '查看单条证据').click()
+  await expect(admin.getByText('周六下午一起排版')).toBeVisible()
+  await expect(admin.getByText('入队前的讨论')).toHaveCount(0)
+  await btn(admin, '收起证据').click()
+  await expect(admin.getByText('周六下午一起排版')).toHaveCount(0)
+  await admin.getByLabel('处理理由').fill('经核验隐藏该条内容')
+  await btn(admin, '下架并结案').click()
+  await expect(admin.getByText(/处理结果已保存/)).toBeVisible()
+  await expect(page.getByText('消息已隐藏')).toBeVisible()
+  await expect(page.getByText('引用消息已不可用')).toBeVisible()
+  await expect(page.getByText('周六下午一起排版')).toHaveCount(0)
+  await b.reload()
+  await expect(b.getByText(/经核验隐藏该条内容/)).toBeVisible()
+  await staff.close()
   expect(errors).toEqual([])
   await phone.close()
 })

@@ -9,6 +9,7 @@ mod members;
 mod model;
 pub(crate) use model::check;
 mod moderation;
+pub(crate) use moderation::remove_reported;
 mod recruitment;
 use crate::common::{Data, Page, Paging, claim};
 use crate::{
@@ -156,11 +157,6 @@ pub(crate) fn routes() -> Router<Auth> {
         )
         .route("/api/v1/reports", post(moderation::report))
         .route("/api/v1/me/reports", get(moderation::my_reports))
-        .route("/api/v1/admin/reports", get(moderation::reports))
-        .route(
-            "/api/v1/admin/reports/{id}/resolution",
-            post(moderation::resolve),
-        )
         .route("/api/v1/notifications", get(inbox::notifications))
         .route("/api/v1/notifications/{id}/read", put(inbox::read))
 }
@@ -193,8 +189,6 @@ pub(crate) fn routes() -> Router<Auth> {
     moderation::review,
     moderation::report,
     moderation::my_reports,
-    moderation::reports,
-    moderation::resolve,
     inbox::notifications,
     inbox::read
 ))]

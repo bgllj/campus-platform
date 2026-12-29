@@ -126,7 +126,7 @@ main:focus {
     scroll-padding-bottom: calc(74px + env(safe-area-inset-bottom));
   }
   .site-footer > .wrap {
-    padding-block: 0;
+    padding-block: 0 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

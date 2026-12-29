@@ -43,7 +43,8 @@ pub(super) async fn index(tx: &mut Tx, uid: i64) -> Result<Index> {
     let rooms=sqlx::query_as("SELECT r.id,r.team_id,m.id AS membership_id,c.title,c.version,c.captain_id=$1 AS captain,
  c.member_count::int4 member_count,r.announcement,r.announcement_version,
  m.join_seq::text,m.last_read_seq::text,r.last_seq::text,
- CASE WHEN m.muted_until>now() THEN m.muted_until END AS muted_until,
+ greatest(CASE WHEN m.muted_until>now() THEN m.muted_until END,
+ (SELECT max(expires_at) FROM sanctions WHERE subject_id=$1 AND revoked_at IS NULL AND expires_at>now())) AS muted_until,
  (SELECT count(*) FROM chat_messages x WHERE x.room_id=r.id AND x.seq>m.last_read_seq
  AND x.membership_id<>m.id AND x.hidden_at IS NULL AND x.sent_at>now()-interval '90 days') AS unread
  FROM team_memberships m JOIN chat_rooms r ON r.team_id=m.team_id JOIN team_catalogue c ON c.id=m.team_id
@@ -77,7 +78,8 @@ pub(super) async fn permit(
 ) -> Result<Grant> {
     sqlx::query_as(
         "SELECT m.id AS period,r.team_id AS team,m.join_seq AS joined,r.last_seq AS high,
- coalesce(m.muted_until>clock_timestamp(),false) AS muted
+ (coalesce(m.muted_until>clock_timestamp(),false) OR EXISTS
+ (SELECT FROM sanctions WHERE subject_id=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp())) AS muted
  FROM chat_rooms r JOIN team_memberships m ON m.team_id=r.team_id
  WHERE r.id=$1 AND m.user_id=$2 AND m.ended_at IS NULL AND r.archived_at IS NULL
  AND ($3::uuid IS NULL OR m.id=$3) FOR SHARE OF m",

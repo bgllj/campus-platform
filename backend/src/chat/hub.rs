@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 pub(super) enum Wake {
     Message(Uuid, i64),
     Refresh,
+    Hidden(Uuid),
     Session,
 }
 struct Slot {
@@ -72,6 +73,9 @@ impl Hub {
             // On overflow drop the sender; the receiver discards the entire backlog.
             slots.retain(|_, slot| !select(slot) || slot.queue.try_send(signal).is_ok());
         }
+    }
+    pub fn hidden(&self, team: Uuid, room: Uuid) {
+        self.wake(|s| s.teams.contains(&team), Wake::Hidden(room));
     }
     pub fn team(&self, id: Uuid) {
         self.wake(|s| s.teams.contains(&id), Wake::Refresh);

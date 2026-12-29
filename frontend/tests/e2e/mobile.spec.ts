@@ -85,6 +85,24 @@ test('手机左右滑动逐项停靠、跨区跳转、箭头和桌面切换', as
   await expect(page.locator('.swipe-rail')).not.toHaveAttribute('style', /height/)
 })
 
+test('浏览器打断横移动画后仍能进入所选分区', async ({ page }) => {
+  await withCards(page)
+  const rail = page.locator('.swipe-rail')
+  await rail.evaluate((el) => {
+    // Cancel only the first smooth transition, as with a concurrent focus change.
+    el.scrollTo = function (options?: ScrollToOptions | number, y?: number) {
+      delete (el as Partial<HTMLElement>).scrollTo
+      if (typeof options === 'number') el.scrollTo(options, y ?? 0)
+      else if (options?.behavior !== 'smooth') el.scrollTo(options)
+    }
+  })
+  const tab = page.getByRole('button', { name: '最新招募', exact: true })
+  await tab.tap()
+  await expect(page.getByText('招募示例 1')).toBeInViewport({ ratio: 1 })
+  await expect(tab).toHaveAttribute('aria-pressed', 'true')
+  await expect(rail.locator('[data-slide]:not([inert])')).toHaveCount(1)
+})
+
 test('窄屏招募列表支持键盘、减少动态效果和触摸操作', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 320, height: 667 })

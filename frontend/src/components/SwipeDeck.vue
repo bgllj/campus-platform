@@ -72,8 +72,9 @@ function show(target: number | HTMLElement, instant = false) {
   if (smooth) {
     pending = index
     fallback = setTimeout(() => {
-      stop()
-      sync()
+      // Browser focus or scroll anchoring can abort a smooth scroll mid-transition.
+      // Finish the explicit navigation unless a new gesture has taken over.
+      show(index, true)
     }, 800)
   }
   activate(index)
@@ -194,6 +195,8 @@ defineExpose({ show, hasNext, current })
       :aria-label="mobile ? label : undefined"
       :tabindex="mobile && total > 1 ? 0 : undefined"
       @scroll.passive="sync"
+      @pointerdown.passive="stop"
+      @wheel.passive="stop"
       @keydown="mobile && keys($event)"
     >
       <slot />

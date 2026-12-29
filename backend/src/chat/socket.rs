@@ -186,6 +186,18 @@ impl Connection {
                       tx.commit().await?;
                   }
                 }
+                Wake::Hidden(room)=>{
+                    self.reconcile(true,true).await?;
+                    if let Some(period)=self.rooms.get(&room).copied(){
+                        let mut tx=self.id.begin(&self.s).await?;
+                        match permit(&mut tx,self.id.uid,room,Some(period)).await{
+                            Ok(_)=>self.write(json!({"type":"message.hidden","room_id":room})).await?,
+                            Err(Forbidden)=>self.revoke(room).await?,
+                            Err(e)=>return Err(e)
+                        }
+                        tx.commit().await?;
+                    }
+                }
                 Wake::Session=>self.id.begin(&self.s).await?.commit().await?,
                 Wake::Refresh=>self.reconcile(true,true).await?,
               },

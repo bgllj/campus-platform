@@ -1,8 +1,4 @@
 use super::*;
-use ring::{
-    aead,
-    rand::{SecureRandom, SystemRandom},
-};
 use utoipa::IntoParams;
 
 async fn viewer(s: &Auth, h: &HeaderMap) -> Result<(Tx, i64)> {
@@ -155,21 +151,6 @@ pub(super) struct Report {
     kind: String,
     membership_id: Uuid,
 }
-fn seal(s: &Auth, id: Uuid, mut bytes: Vec<u8>) -> Result<Vec<u8>> {
-    let key = aead::UnboundKey::new(&aead::AES_256_GCM, &s.evidence_key()).map_err(|_| Internal)?;
-    let mut nonce = [0u8; 12];
-    SystemRandom::new().fill(&mut nonce).map_err(|_| Internal)?;
-    aead::LessSafeKey::new(key)
-        .seal_in_place_append_tag(
-            aead::Nonce::assume_unique_for_key(nonce),
-            aead::Aad::from(id.as_bytes()),
-            &mut bytes,
-        )
-        .map_err(|_| Internal)?;
-    let mut sealed = nonce.to_vec();
-    sealed.extend(bytes);
-    Ok(sealed)
-}
 #[utoipa::path(post,tag="chat",operation_id="report_chat_message",path="/api/v1/rooms/{id}/messages/{seq}/reports",params(("id"=Uuid,Path),("seq"=i64,Path),("X-CSRF-Token"=String,Header)),security(("session"=[])),request_body=Report,responses((status=200,description="按当前可见的单条消息留证",body=Data<Uuid>)))]
 pub(super) async fn report(
     State(s): State<Auth>,
@@ -188,13 +169,22 @@ pub(super) async fn report(
  FROM chat_messages WHERE room_id=$1 AND seq=$2 AND seq>$3 AND membership_id<>$4 AND hidden_at IS NULL AND sent_at>now()-interval '90 days' FOR SHARE")
  .bind(id).bind(n).bind(g.joined).bind(g.period).fetch_optional(&mut *tx).await?.ok_or(NotFound)?;
     let case = Uuid::new_v4();
-    let evidence = seal(
-        &s,
+    let evidence = crate::evidence_store::seal(
+        &s.evidence_key(),
         case,
         serde_json::to_vec(&snapshot).map_err(|_| Internal)?,
     )?;
     let audit_id:i64=sqlx::query_scalar("INSERT INTO chat_reports(id,room_id,seq,reporter_id,kind,evidence) VALUES($1,$2,$3,$4,$5,$6)
  ON CONFLICT DO NOTHING RETURNING audit_id").bind(case).bind(id).bind(n).bind(uid).bind(input.kind).bind(evidence).fetch_optional(&mut *tx).await?.ok_or(Conflict)?;
+    sqlx::query(
+        "INSERT INTO case_files(id,topic,team_id,reporter_id,subject_id,explanation)
+ SELECT r.id,'message',m.team_id,r.reporter_id,m.user_id,r.kind FROM chat_reports r
+ JOIN chat_messages x ON x.room_id=r.room_id AND x.seq=r.seq
+ JOIN team_memberships m ON m.id=x.membership_id WHERE r.id=$1 RETURNING id",
+    )
+    .bind(case)
+    .fetch_one(&mut *tx)
+    .await?;
     audit(&mut tx, req, uid, g.team, "chat.report", Some(audit_id)).await?;
     tx.commit().await?;
     Ok(data(case))

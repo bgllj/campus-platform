@@ -356,3 +356,6 @@ async fn closing_recruitment_keeps_chat_until_dissolution(pool: PgPool) -> TestR
     server.abort();
     Ok(())
 }
+
+#[path = "governance.rs"]
+mod governance;

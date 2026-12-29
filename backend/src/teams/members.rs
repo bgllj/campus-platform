@@ -12,6 +12,7 @@ pub(super) async fn apply(
     Json(v): Json<Apply>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     let uid = a.user_id();
     let (app, new) = claim(&mut tx, &h, uid, "apply", (id, &v)).await?;
     if !new {

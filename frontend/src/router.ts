@@ -65,8 +65,14 @@ export const router = createRouter({
     {
       path: '/me/reports',
       name: 'reports',
-      component: () => import('./pages/TeamInbox.vue'),
+      component: () => import('./pages/FeedbackPage.vue'),
       meta: { title: '我的举报', member: true },
+    },
+    {
+      path: '/admin/reports',
+      name: 'governance',
+      component: () => import('./pages/GovernancePage.vue'),
+      meta: { title: '反馈与治理', member: true, admin: true },
     },
     {
       path: '/admin/teams',

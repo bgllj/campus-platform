@@ -1,8 +1,8 @@
 # PostgreSQL 实体关系与状态
 
-## 阶段 8 已应用迁移
+## 阶段 9 已应用迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 26 张应用表和 team_catalogue 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 28 张应用表和 team_catalogue、case_overview 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
@@ -13,6 +13,13 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | [0005](../backend/migrations/0005_teams.up.sql) | 队伍、专属房间、成员期间、招募、修订、审核、申请、通知、评论、点赞、举报和幂等键。 | [回退脚本](../backend/migrations/0005_teams.down.sql) 在回退前检查队伍和请求键，有数据则拒绝。 |
 | [0006](../backend/migrations/0006_chat.up.sql) | 公告版本、房间和成员期间组合外键、消息序列、去重键、到期索引、独立案件证据。 | [回退脚本](../backend/migrations/0006_chat.down.sql) 遇到消息、案件、已使用的序号、公告版本变更或禁言记录会拒绝回退。 |
 | [0007](../backend/migrations/0007_tools.up.sql) | 工具投稿、条目、决定记录、失效反馈及其索引。 | [回退脚本](../backend/migrations/0007_tools.down.sql)锁定四表，任一有数据时拒绝执行。 |
+| [0008](../backend/migrations/0008_governance.up.sql) | case_files、sanctions、can_handle 与 case_overview。旧举报按原编号回填，不复制消息密文。 | [回退脚本](../backend/migrations/0008_governance.down.sql)发现新增类型、经办记录或处罚即拒绝。 |
+
+### 反馈与处罚关系
+
+- reports、chat_reports 与对应 case_files 共用 UUID，原表与案件同事务创建、结案。用户违规和其他异常只写 case_files。已清理的历史消息若无法关联作者，禁止猜测账号。tool_feedback 仍按工具版本核验。
+- 每个案件有一个举报人，至多一位被举报人、一位当前经办人和一条处罚。can_handle 排除双方及队伍历任成员、编辑。领取、交回、延期、结案和解除改变案件版本。经办权满 30 天或原经办人不再符合条件时可由其他无关联管理员接手。
+- 处罚跟随案件，不允许客户端指定目标账号。生效时按账号锁串行校验。账号禁言自动到期，封禁人工解除。撤销保留操作人、理由和时间。证据访问审计绑定案件内部编号、版本、操作者和用途码。消息正文只在 chat_reports 的 evidence 中单条加密留存。
 
 ### 工具关系与生命周期
 
@@ -25,7 +32,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 - 每个房间和成员期间分别通过 (id, team_id) 约束消息归属。消息以房间内 seq 定位，保留期内按 (membership_id, client_id) 去重。quote_seq 必须更小，读取时校验同房间、可见期、隐藏状态。过期删除目标不会级联删除回复。
 - 入队时 join_seq 与 last_read_seq 初始化为房间末序号。只读 seq 大于 join_seq 的内容。已读只在当前期间单调推进，不能超过本连接已同步位置。退出、移出或解散结束本期间，再次入队分配新 UUID。
 - 群公告独立版本递增。禁言挂在具体成员期间，超时自动恢复，转为队长时清除。聊天记录滚动保留 90 天，到期立即不可查。每 5 分钟分批删除，每次至多 500 条。
-- 举报按房间、消息序号、举报人唯一，独立于原记录保存。创建待办时记录 30 天后复核日期。结案后满 90 天分批清空证据，保留案件进度。案件指派与结案在阶段 9。
+- 举报按房间、消息序号、举报人唯一，独立于原记录保存。创建待办时记录 30 天后复核日期。结案后满 90 天分批清空证据，保留案件进度。领取与结案按 case_files 版本进行。
 
 ### 队伍与招募关系
 
@@ -77,7 +84,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | tool_submissions、tools | 投稿作者、名称、原链、体验、轮次、审核状态。条目按投稿唯一，分类、用途、标签、指南、费用、登录、url_key、url、checked_at、checked_by、listed、featured_rank? | 发布条目规范网址唯一，推荐位非空唯一。下架清推荐位，换链经核验。 |
 | review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、下架和恢复记录。工具决定由 tool_events 单独记录。 |
 | chat_reports | id、room_id、seq、reporter_id、kind、evidence、review_due_at、resolved_at?、outcome? | 逐条举报，证据是独立密文，按复核及销毁期限建索引。 |
-| reports、report_evidence（阶段 9 规划） | 类别、目标类型及 ID、target_version、reporter_id、assignee_id?、说明、状态、处理结果。证据按案件关联，最小快照、expires_at、延长理由? | 类型与目标组合校验，其他异常可无目标。创建时事务校验存在和可见性。队列按状态时间，证据独立权限。 |
+| reports、case_files | 类型、原目标、举报人、被举报人、受理人、版本、处理结果 | 未结队列与本人查询索引。同一人对同一账号只保留一份未结举报。 |
 | sanctions、audit_events | 账号处罚类型、对象、原因、起止、撤销时间。审计关联操作者、动作、对象、案件?、原因码、版本、request_id | 按用户和生效期检索。封禁与 users 状态同事务更新。审计仅追加，不保存正文。 |
 | idempotency_keys | user_id、operation、key、body_digest、resource_id、expires_at | 三元唯一，初拟 24 小时，不缓存敏感响应。 |
 
@@ -94,7 +101,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | 成员 | 无 → active → left / removed / dissolved | 仅创建队伍和批准申请产生。离开后释放位置，历史不删除。再次入队新建期间。转让须为另一活跃、未封禁成员，原队长转普通成员后方可退出。 |
 | 工具反馈 | 待处理 → 已结案 | 处理结果、经办人和时间同时写入。不可重复结案，旧版本反馈不得下架当前条目。 |
 | 工具 | pending → returned → pending 或 pending → approved | 通过与收录原子提交，listed ↔ unlisted 由管理员核验，失效反馈不自动下架。 |
-| 评论与案件 | visible → deleted / hidden。公开举报待处理 → 结案，阶段 9 增加指派 | 删除取消置顶，违规内容隐藏。结案须理由、处理者和时间。敏感证据访问另记审计。 |
+| 评论与案件 | visible → deleted / hidden。待领取 → 经办 → 结案，经办可交回 | 删除取消置顶，违规内容隐藏。结案须理由、处理者和时间。敏感证据访问另记审计。 |
 
 ## 并发与时间
 

@@ -115,6 +115,12 @@ test('队长发布、手机申请与讨论、审批、通知、退队恢复和�
   await review.getByRole('button', { name: '审核通过', exact: true }).click()
   await expect(admin.getByText(/处理结果已保存/)).toBeVisible()
   await admin.getByText('待处理举报').click()
+  await admin
+    .getByRole('article')
+    .filter({ hasText: '违规招募' })
+    .getByRole('button', { name: '领取案件' })
+    .first()
+    .click()
   await admin.getByLabel('处理理由').fill('已复查，无违规')
   await admin.getByRole('button', { name: '不予下架并结案' }).click()
   await expect(admin.getByText(/处理结果已保存/)).toBeVisible()

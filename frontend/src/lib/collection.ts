@@ -5,6 +5,7 @@ type ApiPath = `/api/v1/${string}`
 type Page<T> = { data: T[]; meta: { has_more: boolean; as_of: string } }
 export function operationError(e: unknown) {
   const messages: Record<string, string> = {
+    ACCOUNT_MUTED: '账号禁言中，请在“我的举报”查看期限或申请复核。',
     TEAM_FULL: '名额已满，成员退出后可继续审批。',
     ALREADY_MEMBER: '你已经是正式成员。',
     APPLICATION_PENDING: '你已有待审批申请。',

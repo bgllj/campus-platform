@@ -49,6 +49,7 @@ pub(super) async fn comment(
     Json(v): Json<PublishComment>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
+    crate::governance::may_post(&mut tx, a.user_id()).await?;
     let uid = a.user_id();
     let (cid, new) = claim(&mut tx, &h, uid, "comment", (id, &v)).await?;
     if !new {

@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/button'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
 import { useTeamWrite } from '@/lib/teams'
 const props = defineProps<{ teamId: string; revision: number; commentId?: string }>()
+const user = ref(false)
 const panel = ref<HTMLDialogElement>(),
   explanation = ref('站外引流')
 const { busy, problem, message, save } = useTeamWrite()
 async function send() {
   if (
     await save(
-      '/api/v1/reports',
+      user.value ? '/api/v1/feedback' : '/api/v1/reports',
       {
         team_id: props.teamId,
         revision: props.revision,
@@ -38,6 +39,12 @@ async function send() {
     aria-label="举报原因"
   >
     <form @submit.prevent="send" class="grid gap-4">
+      <label v-if="!message" class="editor-field"
+        >举报对象<select class="editor-control" v-model="user">
+          <option :value="false">{{ commentId ? '这条评论' : '这条招募' }}</option>
+          <option :value="true">发布者账号</option>
+        </select></label
+      >
       <label v-if="!message" class="editor-field"
         >举报原因<select class="editor-control" v-model="explanation">
           <option

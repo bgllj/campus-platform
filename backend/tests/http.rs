@@ -119,7 +119,8 @@ async fn spec_matches_checked_in_schema_and_runtime_routes() -> TestResult {
                 .uri(
                     path.replace("{key}", "invalid")
                         .replace("{id}", "invalid")
-                        .replace("{member_id}", "invalid"),
+                        .replace("{member_id}", "invalid")
+                        .replace("{seq}", "invalid"),
                 )
                 .body(Body::empty())?;
             let response = app.clone().oneshot(req).await?;

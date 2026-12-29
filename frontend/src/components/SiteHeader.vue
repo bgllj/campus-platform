@@ -9,6 +9,8 @@ import { Button } from './ui/button'
 
 defineEmits<{ retry: [] }>()
 const route = useRoute()
+import { useChat } from '@/lib/chat'
+const chat = useChat()
 const account = useAccount()
 const links = [
   { path: '/', label: '首页', icon: 'home' },
@@ -42,12 +44,39 @@ const query = computed(() => ({ next: returnPath(route.path) }))
       </nav>
       <div class="account-actions">
         <template v-if="account.profile">
-          <RouterLink to="/messages" class="icon-action" aria-label="队伍群聊" title="队伍群聊"
-            ><ClubIcon name="chat"
-          /></RouterLink>
-          <RouterLink to="/notifications" class="icon-action" aria-label="通知" title="通知"
-            ><ClubIcon name="bell"
-          /></RouterLink>
+          <RouterLink
+            to="/messages"
+            class="icon-action"
+            :aria-label="
+              chat.unread
+                ? '队伍群聊，' + (chat.unread > 99 ? '99+' : chat.unread) + ' 条未读'
+                : '队伍群聊'
+            "
+            title="队伍群聊"
+            ><ClubIcon name="chat" /><span
+              v-if="chat.unread"
+              class="count"
+              data-testid="unread"
+              :title="chat.unread + ' 条未读消息'"
+              >{{ chat.unread > 99 ? '99+' : chat.unread }}</span
+            ></RouterLink
+          >
+          <RouterLink
+            to="/notifications"
+            class="icon-action"
+            :aria-label="
+              chat.notifications
+                ? '通知，' + (chat.notifications > 99 ? '99+' : chat.notifications) + ' 条未读'
+                : '通知'
+            "
+            title="通知"
+            ><ClubIcon name="bell" /><span
+              v-if="chat.notifications"
+              class="count"
+              :title="chat.notifications + ' 条未读通知'"
+              >{{ chat.notifications > 99 ? '99+' : chat.notifications }}</span
+            ></RouterLink
+          >
           <RouterLink
             class="profile-action"
             to="/me"
@@ -176,7 +205,21 @@ nav svg {
   padding-inline: 14px;
   font-size: 15px;
 }
+.count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font: 600 11px/16px system-ui;
+  min-width: 16px;
+  text-align: center;
+  padding: 0 4px;
+  color: white;
+  background: var(--color-primary);
+  border-radius: 16px;
+  box-shadow: 0 0 0 2px white;
+}
 .icon-action {
+  position: relative;
   border-radius: 50%;
 }
 .icon-action svg {

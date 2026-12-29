@@ -103,12 +103,13 @@ pub(super) async fn login(
     // A reset or ban while Argon2 runs invalidates the optimistic password check.
     let user=sqlx::query_scalar::<_,i64>("SELECT id FROM users WHERE email_key=$1 AND password_hash=$2 AND status='active' FOR UPDATE")
         .bind(email).bind(hash).fetch_optional(&mut *tx).await?.ok_or(ApiError::Unauthenticated)?;
+    let mut previous = None;
     if let Ok(old) = token(&headers, &s.settings) {
-        sqlx::query(
-            "UPDATE sessions SET revoked_at=now() WHERE token_digest=$1 AND revoked_at IS NULL",
+        previous=sqlx::query_scalar::<_,i64>(
+            "UPDATE sessions SET revoked_at=now() WHERE token_digest=$1 AND revoked_at IS NULL RETURNING user_id",
         )
         .bind(fingerprint(&old))
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
     }
     sqlx::query("INSERT INTO sessions(user_id,token_digest) VALUES($1,$2)")
@@ -120,6 +121,10 @@ pub(super) async fn login(
         (SELECT id FROM sessions WHERE user_id=$1 AND revoked_at IS NULL ORDER BY id DESC OFFSET 10)")
         .bind(user).execute(&mut *tx).await?;
     tx.commit().await?;
+    s.hub.session(user);
+    if let Some(old) = previous {
+        s.hub.session(old);
+    }
     with_cookie(&s, &raw)
 }
 
@@ -251,6 +256,7 @@ pub(super) async fn logout(State(s): State<Auth>, headers: HeaderMap) -> Result<
         .bind(who.session)
         .execute(&s.pool)
         .await?;
+    s.hub.session(who.user);
     with_cookie(&s, "")
 }
 

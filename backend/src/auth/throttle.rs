@@ -11,7 +11,7 @@ use std::{
 pub(super) struct Limits(Mutex<HashMap<[u8; 32], VecDeque<Instant>>>);
 
 impl Limits {
-    fn check(&self, key: String, n: usize, seconds: u64) -> Result<()> {
+    pub(super) fn check(&self, key: String, n: usize, seconds: u64) -> Result<()> {
         let digest = digest::digest(&digest::SHA256, key.as_bytes());
         let mut id = [0; 32];
         id.copy_from_slice(digest.as_ref());

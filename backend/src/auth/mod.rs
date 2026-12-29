@@ -29,6 +29,7 @@ type Result<T> = std::result::Result<T, ApiError>;
 pub struct Settings {
     origin: String,
     secret: hmac::Key,
+    evidence: [u8; 32],
     mail: mail::Mailer,
     secure: bool,
     avatars: bool,
@@ -41,6 +42,15 @@ impl Settings {
             .and_then(|v| hex::decode(v).ok())
             .and_then(|v| <[u8; 32]>::try_from(v).ok())
             .ok_or("AUTH_SECRET 需要 32 字节随机十六进制密钥")?;
+        let evidence = match vars.get("CHAT_EVIDENCE_KEY") {
+            Some(raw) => hex::decode(raw)
+                .ok()
+                .and_then(|v| <[u8; 32]>::try_from(v).ok())
+                .filter(|v| v != &bytes)
+                .ok_or("CHAT_EVIDENCE_KEY 需要独立的 32 字节密钥")?,
+            None if cfg!(debug_assertions) => dev_key(&bytes),
+            None => return Err("缺少 CHAT_EVIDENCE_KEY"),
+        };
         let avatars = match vars.get("QQ_AVATAR_ENABLED").map(String::as_str) {
             None | Some("false") => false,
             Some("true") => true,
@@ -60,6 +70,7 @@ impl Settings {
         };
         Ok(Self {
             origin: origin.to_owned(),
+            evidence,
             secret: hmac::Key::new(hmac::HMAC_SHA256, &bytes),
             mail,
             secure: origin.starts_with("https://"),
@@ -73,6 +84,7 @@ impl Settings {
             secret: hmac::Key::new(hmac::HMAC_SHA256, &secret),
             mail: mail::Mailer::local()?,
             secure: false,
+            evidence: dev_key(&secret),
             avatars: false,
         })
     }
@@ -95,7 +107,30 @@ fn validate_origin(origin: &str, dev: bool) -> std::result::Result<(), &'static 
     Ok(())
 }
 
+fn dev_key(secret: &[u8; 32]) -> [u8; 32] {
+    let mut key = [0; 32];
+    key.copy_from_slice(
+        hmac::sign(
+            &hmac::Key::new(hmac::HMAC_SHA256, secret),
+            b"local-chat-evidence:v1",
+        )
+        .as_ref(),
+    );
+    key
+}
+impl Service {
+    pub(crate) fn evidence_key(&self) -> [u8; 32] {
+        self.settings.evidence
+    }
+    pub(crate) fn origin(&self) -> &str {
+        &self.settings.origin
+    }
+    pub(crate) fn chat_rate(&self, key: String, n: usize, seconds: u64) -> Result<()> {
+        self.limits.check(format!("chat:{key}"), n, seconds)
+    }
+}
 pub(crate) struct Service {
+    pub(crate) hub: crate::chat::Hub,
     pub(crate) pool: PgPool,
     settings: Settings,
     limits: throttle::Limits,
@@ -135,6 +170,7 @@ fn service(pool: PgPool, settings: Settings) -> Auth {
         pool,
         settings,
         limits: throttle::Limits::default(),
+        hub: Default::default(),
         hashing: Arc::new(Semaphore::new(1)),
         sending: Arc::new(Semaphore::new(4)),
         fetching: Arc::new(Semaphore::new(2)),
@@ -153,6 +189,7 @@ pub(crate) fn routes(pool: PgPool, settings: Settings) -> Router {
         .route("/api/v1/avatars/{key}", get(avatar::image))
         .merge(crate::club::routes())
         .merge(crate::teams::routes())
+        .merge(crate::chat::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), boundary))
         .with_state(state)
 }

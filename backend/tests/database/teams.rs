@@ -393,3 +393,6 @@ async fn capacity_and_revoked_membership_period(pool: PgPool) -> TestResult {
     assert_eq!(visitor.get("/teams").await?, json!([]));
     Ok(())
 }
+
+#[path = "chat.rs"]
+mod chat;

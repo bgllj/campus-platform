@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   useList,
@@ -16,6 +16,13 @@ import TeamLinks from '@/components/teams/TeamLinks.vue'
 import Pager from '@/components/teams/TeamPager.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
+import { useChat } from '@/lib/chat'
+import { readData } from '@/lib/api'
+const chat = useChat()
+const chatReports = ref<{ id: string; kind: string; outcome: string | null; created_at: string }[]>(
+  [],
+)
+const chatIssue = ref(false)
 const route = useRoute()
 const notices = route.name === 'notifications',
   apps = route.name === 'applications'
@@ -52,6 +59,23 @@ async function withdraw(a: Application) {
 async function read(n: Notice) {
   if (await save(`/api/v1/notifications/${n.id}/read`, {}, 'PUT')) await load()
 }
+watch(
+  () => chat.notifications,
+  () => {
+    if (notices) void load()
+  },
+)
+async function loadReports() {
+  if (!apps && !notices) {
+    try {
+      chatReports.value = (await readData('/api/v1/me/chat-reports')) as typeof chatReports.value
+      chatIssue.value = false
+    } catch {
+      chatIssue.value = true
+    }
+  }
+}
+onMounted(loadReports)
 function older() {
   const last = rows.value.at(-1)
   if (last) cursors.value.push(last.id)
@@ -62,13 +86,31 @@ function older() {
     <TeamLinks />
     <h1 class="mt-2 mb-4 sm:mt-5 sm:mb-7">{{ route.meta.title }}</h1>
     <FeedbackNote :problem="failure" :message="message" />
+    <StatePanel v-if="chatIssue" kind="error" title="群消息举报暂时加载失败" :retry="loadReports" />
+    <section v-if="chatReports.length" class="grid gap-3 mb-4">
+      <h2>群消息举报</h2>
+      <SwipeDeck label="群消息举报">
+        <article data-slide="" class="sheet editor-box" v-for="item in chatReports" :key="item.id">
+          <p>{{ beijing(item.created_at) }} · {{ item.outcome ?? '等待处理' }}</p>
+          <p class="text-sm text-muted wrap-anywhere">举报编号 · {{ item.id }}</p>
+        </article>
+      </SwipeDeck>
+    </section>
     <StatePanel v-if="problem" kind="error" :title="problem" :retry="load" />
     <StatePanel v-else-if="loading" kind="loading" title="正在加载…" />
     <StatePanel
       v-else-if="!rows.length"
       class="sheet"
       kind="empty"
-      :title="notices ? '暂无通知' : apps ? '还没有提交申请' : '暂无举报记录'"
+      :title="
+        notices
+          ? '暂无通知'
+          : apps
+            ? '还没有提交申请'
+            : chatReports.length
+              ? '暂无其他举报'
+              : '暂无举报记录'
+      "
     />
     <div v-else class="grid gap-4">
       <component

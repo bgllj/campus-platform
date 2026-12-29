@@ -47,6 +47,7 @@ pub(super) async fn apply(
     }
     note(&mut tx, id, t.captain_id, "application").await?;
     tx.commit().await?;
+    s.hub.notice(t.captain_id);
     Ok(data(app))
 }
 
@@ -172,6 +173,8 @@ async fn process(s: Auth, h: HeaderMap, r: RequestId, id: Uuid, v: i64, decision
         .await?;
     }
     tx.commit().await?;
+    s.hub.team(team);
+    s.hub.notice(applicant);
     Ok(data(id))
 }
 /// 撤回申请
@@ -212,7 +215,7 @@ pub(super) async fn roster(
     if !t.member {
         return Err(Forbidden);
     }
-    let rows=sqlx::query_as("SELECT m.id,u.nickname,u.public_id user_public,m.user_id=$2 captain,m.joined_at
+    let rows=sqlx::query_as("SELECT m.id,u.nickname,u.public_id user_public,m.user_id=$2 captain,m.joined_at,CASE WHEN m.muted_until>now() THEN m.muted_until END muted_until
  FROM team_memberships m JOIN users u ON u.id=m.user_id WHERE team_id=$1 AND ended_at IS NULL ORDER BY captain DESC,joined_at")
  .bind(id).bind(t.captain_id).fetch_all(&mut *tx).await?;
     tx.commit().await?;
@@ -240,9 +243,12 @@ pub(super) async fn transfer(
         .bind(target)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("UPDATE team_memberships SET muted_until=NULL WHERE team_id=$1 AND user_id=$2 AND ended_at IS NULL").bind(id).bind(target).execute(&mut *tx).await?;
     record(&mut tx, r, uid, &t, "team.transfer", None).await?;
     note(&mut tx, id, target, "captain").await?;
     tx.commit().await?;
+    s.hub.team(id);
+    s.hub.notice(target);
     Ok(data(id))
 }
 /// 退出队伍
@@ -285,6 +291,8 @@ async fn depart(s: Auth, h: HeaderMap, r: RequestId, id: Uuid, target: Option<Uu
         record(&mut tx, r, uid, &t, "team.remove", None).await?;
     }
     tx.commit().await?;
+    s.hub.team(id);
+    s.hub.notice(who);
     Ok(data(id))
 }
 /// 解散队伍
@@ -320,5 +328,6 @@ pub(super) async fn dissolve(
         .await?;
     record(&mut tx, r, uid, &t, "team.dissolve", None).await?;
     tx.commit().await?;
+    s.hub.team(id);
     Ok(data(id))
 }

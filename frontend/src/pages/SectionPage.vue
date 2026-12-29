@@ -8,7 +8,6 @@ const route = useRoute()
 const directory = directories.find((item) => item.to === route.path)
 const sections: Record<string, [string, string]> = {
   tools: ['工具目录尚未开放', '开放后，可以在这里查找经协会审核的外部工具。'],
-  messages: ['队伍群聊尚未开放', '开放后，只有队长和正式成员可以进入队伍群聊。'],
 }
 const section = sections[String(route.name)]
 </script>

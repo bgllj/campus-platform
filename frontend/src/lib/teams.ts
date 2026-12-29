@@ -58,6 +58,7 @@ export type Member = {
   user_public: string
   captain: boolean
   joined_at: string
+  muted_until: string | null
 }
 export type Application = {
   id: string

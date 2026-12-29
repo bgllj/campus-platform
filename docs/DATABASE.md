@@ -1,8 +1,8 @@
 # PostgreSQL 实体关系与状态
 
-## 阶段 6 已应用迁移
+## 阶段 7 已应用迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 20 张应用表和 team_catalogue 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 22 张应用表和 team_catalogue 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
@@ -11,6 +11,14 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | [0003](../backend/migrations/0003_identity.up.sql) | 新增 users、verification_codes、sessions、avatar_cache 及约束、唯一键和过期索引。 | [回退脚本](../backend/migrations/0003_identity.down.sql) 仅限空库，有账号或验证码时拒绝回退。 |
 | [0004](../backend/migrations/0004_club.up.sql) | club_profile 单例、activities、activity_registrations。活动公开 UUID、版本、方式和时间约束，每人每活动一份。 | [回退脚本](../backend/migrations/0004_club.down.sql) 独占检查，有活动或资料已更新时禁止回退。 |
 | [0005](../backend/migrations/0005_teams.up.sql) | 队伍、专属房间、成员期间、招募、修订、审核、申请、通知、评论、点赞、举报和幂等键。 | [回退脚本](../backend/migrations/0005_teams.down.sql) 在回退前检查队伍和请求键，有数据则拒绝。 |
+| [0006](../backend/migrations/0006_chat.up.sql) | 公告版本、房间和成员期间组合外键、消息序列、去重键、到期索引、独立案件证据。 | [回退脚本](../backend/migrations/0006_chat.down.sql) 遇到消息、案件、已使用的序号、公告版本变更或禁言记录会拒绝回退。 |
+
+### 群聊关系与生命周期
+
+- 每个房间和成员期间分别通过 (id, team_id) 约束消息归属。消息以房间内 seq 定位，保留期内按 (membership_id, client_id) 去重。quote_seq 必须更小，读取时校验同房间、可见期、隐藏状态。过期删除目标不会级联删除回复。
+- 入队时 join_seq 与 last_read_seq 初始化为房间末序号。只读 seq 大于 join_seq 的内容。已读只在当前期间单调推进，不能超过本连接已同步位置。退出、移出或解散结束本期间，再次入队分配新 UUID。
+- 群公告独立版本递增。禁言挂在具体成员期间，超时自动恢复，转为队长时清除。聊天记录滚动保留 90 天，到期立即不可查。每 5 分钟分批删除，每次至多 500 条。
+- 举报按房间、消息序号、举报人唯一，独立于原记录保存。创建待办时记录 30 天后复核日期。结案后满 90 天分批清空证据，保留案件进度。案件指派与结案在阶段 9。
 
 ### 队伍与招募关系
 
@@ -56,11 +64,12 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | recruitment_revisions | team_id、revision、editor_id、title、category、skills、tasks、schedule、deadline、capacity_snapshot | (team_id,revision) 唯一，重要修改生成新修订。容量执行值取 teams。 |
 | applications | team_id、applicant_id、intro、skills、reason、state、decided_by?、decided_at?、membership_id? | 每人每队仅一条 pending，按队伍、状态、时间索引。录取与成员期间一对一，拒绝空正文。 |
 | comments、comment_likes | 评论属招募，author_id、root_id?、reply_to_id?、body、state、pinned_at?。点赞关联评论与用户 | 复合外键确保同招募，触发器限制 root 为一级，点赞二元唯一。按置顶和时间排序。 |
-| chat_rooms | team_id 唯一、last_seq、announcement?、archived_at? | 一队一群。锁房间分配递增序号。无独立群身份表。 |
-| chat_messages | room_id、seq、membership_id、client_id、body、quote_seq?、state | (room_id,seq) 唯一支持双向游标，(membership_id,client_id) 唯一去重。引用限定同房间、较早且可见。按时间分批清理。 |
+| chat_rooms | team_id 唯一、last_seq、announcement?、announcement_version、archived_at? | 一队一群。锁房间分配递增序号。无独立群身份表。 |
+| chat_messages | room_id、seq、membership_id、client_id、body、quote_seq?、sent_at、hidden_at? | (room_id,seq) 唯一支持双向游标，(membership_id,client_id) 唯一去重。引用限定同房间、较早且可见。按时间分批清理。 |
 | notifications | recipient_id、kind、team_id、read_at? | 由业务状态转换防重，按接收人、时间和编号索引。只含提示及资源编号。 |
 | tool_submissions、tools | 投稿作者、名称、原链、体验、轮次、审核状态。条目按投稿唯一，分类、用途、标签、指南、费用、登录、url_key、url、checked_at、checked_by、listed、featured_rank? | 发布条目规范网址唯一，推荐位非空唯一。下架清推荐位，换链经核验。 |
 | review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、下架和恢复记录。工具审核在阶段 8 扩展。 |
+| chat_reports | id、room_id、seq、reporter_id、kind、evidence、review_due_at、resolved_at?、outcome? | 逐条举报，证据是独立密文，按复核及销毁期限建索引。 |
 | reports、report_evidence（阶段 9 规划） | 类别、目标类型及 ID、target_version、reporter_id、assignee_id?、说明、状态、处理结果。证据按案件关联，最小快照、expires_at、延长理由? | 类型与目标组合校验，其他异常可无目标。创建时事务校验存在和可见性。队列按状态时间，证据独立权限。 |
 | sanctions、audit_events | 账号处罚类型、对象、原因、起止、撤销时间。审计关联操作者、动作、对象、案件?、原因码、版本、request_id | 按用户和生效期检索。封禁与 users 状态同事务更新。审计仅追加，不保存正文。 |
 | idempotency_keys | user_id、operation、key、body_digest、resource_id、expires_at | 三元唯一，初拟 24 小时，不缓存敏感响应。 |

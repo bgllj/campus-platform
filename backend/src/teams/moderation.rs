@@ -103,6 +103,7 @@ pub(super) async fn review(
     )
     .await?;
     tx.commit().await?;
+    s.hub.team(id);
     Ok(data(id))
 }
 // Reports may name a risk category. Never require a reporter to copy offending material.
@@ -283,5 +284,6 @@ pub(super) async fn resolve(
     )
     .await?;
     tx.commit().await?;
+    s.hub.team(team);
     Ok(data(id))
 }

@@ -278,6 +278,8 @@ pub(super) struct TeamMember {
     pub captain: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub joined_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub muted_until: Option<OffsetDateTime>,
 }
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub(super) struct Application {

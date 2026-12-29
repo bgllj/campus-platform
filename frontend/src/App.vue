@@ -3,6 +3,7 @@ import { computed, ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAccount, returnPath } from '@/lib/account'
 import { usePointerLight } from './lib/pointerLight'
+import { useChat } from '@/lib/chat'
 import SiteHeader from '@/components/SiteHeader.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import { Activity } from '@lucide/vue'
@@ -11,6 +12,15 @@ usePointerLight()
 const route = useRoute()
 const router = useRouter()
 const account = useAccount()
+const chat = useChat()
+watch(
+  () => account.profile?.csrf_token,
+  () => chat.start(),
+  { immediate: true, flush: 'sync' },
+)
+function hideChat() {
+  chat.stop()
+}
 const content = ref<HTMLElement>()
 const restricted = computed(() => route.meta.member === true)
 const waiting = computed(() => account.state === 'pending' || account.state === 'unknown')
@@ -31,8 +41,15 @@ function refresh() {
   if (document.visibilityState === 'visible' && route.name !== 'reset' && route.name !== 'register')
     void sync(true)
 }
+function reauthenticate() {
+  void sync().then(() => {
+    if (account.profile && chat.status === 'disconnected') chat.start()
+  })
+}
 function onShow(e: PageTransitionEvent) {
-  if (e.persisted) refresh()
+  if (e.persisted) {
+    reauthenticate()
+  }
 }
 watch(
   () => route.path,
@@ -52,7 +69,9 @@ watch(
 )
 onMounted(() => {
   document.addEventListener('visibilitychange', refresh)
+  window.addEventListener('session-revoked', reauthenticate)
   window.addEventListener('pageshow', onShow)
+  window.addEventListener('pagehide', hideChat)
   if (typeof BroadcastChannel !== 'undefined') {
     channel = new BroadcastChannel('association-session')
     channel.onmessage = refresh
@@ -60,7 +79,10 @@ onMounted(() => {
 })
 onUnmounted(() => {
   channel?.close()
+  window.removeEventListener('pagehide', hideChat)
+  chat.stop()
   document.removeEventListener('visibilitychange', refresh)
+  window.removeEventListener('session-revoked', reauthenticate)
   window.removeEventListener('pageshow', onShow)
 })
 </script>
@@ -95,7 +117,7 @@ onUnmounted(() => {
         />
       </RouterView>
     </main>
-    <footer v-if="!route.meta.auth" class="site-footer">
+    <footer v-if="!route.meta.auth && route.name !== 'messages'" class="site-footer">
       <div class="wrap flex items-center justify-between">
         <span>© 计算机协会</span>
         <RouterLink to="/dev" class="inline-flex min-h-11 items-center gap-2 hover:underline"

@@ -28,6 +28,7 @@ impl Config {
         }
         for key in [
             "AUTH_SECRET",
+            "CHAT_EVIDENCE_KEY",
             "PUBLIC_ORIGIN",
             "QQ_AVATAR_ENABLED",
             "SMTP_HOST",

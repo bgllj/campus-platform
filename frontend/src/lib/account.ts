@@ -70,6 +70,7 @@ export function returnPath(value: unknown) {
   return typeof value === 'string' &&
     (destinations.has(value) ||
       value === '/admin/club' ||
+      /^\/messages\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value) ||
       /^\/teams\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}(?:\/edit|#apply|#discussion)?$/i.test(
         value,
       ) ||

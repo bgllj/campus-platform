@@ -76,9 +76,9 @@ export const router = createRouter({
     },
     { path: '/tools', name: 'tools', component: section, meta: { title: '找工具' } },
     {
-      path: '/messages',
+      path: '/messages/:id([a-fA-F0-9-]{36})?',
       name: 'messages',
-      component: section,
+      component: () => import('./pages/MessagesPage.vue'),
       meta: { title: '队伍群聊', member: true },
     },
     {

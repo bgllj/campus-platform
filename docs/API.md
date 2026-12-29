@@ -2,15 +2,15 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 6 可用的系统接口
+## 阶段 7 可用的系统接口
 
-当前契约共 45 条路径和 55 个操作。其中组队及相关管理接口新增 26 条路径、31 个操作。
+当前契约共 52 条路径和 62 个操作。阶段 7 新增 6 个 HTTP 操作和 1 个 WebSocket 升级操作。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.6.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.7.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
 | /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及20 张应用表及组队视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
@@ -100,13 +100,25 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 
 名册为最多 100 人的数组。队长查看待审批申请按最早提交优先。时间字段用 RFC 3339。申请与招募管理使用各自 version，审核时再比对 revision。正文触发安全规则返回 422 UNSAFE_CONTENT。普通用户不能通过审核路由读取受限内容。
 
+## 阶段 7 群聊接口
+
+下表省略 /api/v1。均要求登录，写入校验 Origin 和 X-CSRF-Token。队伍、房间、成员期间、案件均用 UUID。序号以十进制字符串返回。管理员身份不增加群权。
+
+| 方法与路径 | 输入、结果与冲突 |
+|---|---|
+| GET /rooms | 返回 rooms 和未读站内通知数 notifications。每项含 id、team_id、membership_id、title、captain、member_count、version、announcement、announcement_version、join_seq、last_read_seq、last_seq、unread、muted_until。 |
+| GET /rooms/{id}/messages | 客户端传当前 membership_id。可选 before_seq 或 after_seq，不可同时传。无游标取最新，limit 默认 30、上限 50。返回 items 升序、more、high 和 membership_id。仅本次入队后的 90 天窗口，已隐藏消息正文为空。 |
+| PUT /rooms/{id}/announcement | 队长提交 version 取自 announcement_version，body 最长 500 字，空串清除。版本冲突重读。 |
+| PUT /teams/{id}/members/{member_id}/mute | 队长提交队伍 version 和 minutes，1–10080 分钟禁言，0 解除。只允许操作其他有效成员期间。 |
+| POST /rooms/{id}/messages/{seq}/reports | membership_id 和 kind，取 fraud、contact、abuse、other 之一。仅举报可见的他人消息，成功返回案件 UUID。不可举报目标返回 404，同一人重复举报返回 409。 |
+| GET /me/chat-reports | 本人最近 50 条，限案件编号、类别、创建时间及处理结果。不给出证据、群成员和消息正文。 |
+| GET /ws | 同源 Cookie、Origin、campus.v1，101 后 5 秒内完成 auth。命令、关闭码与恢复见[实时协议](WEBSOCKET.md)。 |
+
 ## 后续业务端点
 
 | 路径与操作 | 约束 |
 |---|---|
 | GET /tools、/tools/{id} | 公开已核验项。category=development / contest / collaboration，q 查名称、用途、标签，featured=true 按推荐序。下架旧页无原链。 |
-| PUT /teams/{id}/members/{member_id}/mute，PUT /rooms/{id}/announcement | 队长设置禁言截止或 null 解除，更新纯文本公告。 |
-| GET /rooms、/rooms/{id}/messages | 当前成员的群和未读数。本次成员期间的历史按 before_seq 或 after_seq 读取，引用不可见则只给占位。 |
 | POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | 名称、原始链接、体验。本人查看进度、退回后重提。 |
 
 ## 后续管理端

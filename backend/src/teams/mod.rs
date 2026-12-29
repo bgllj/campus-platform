@@ -7,6 +7,7 @@ mod discussion;
 mod inbox;
 mod members;
 mod model;
+pub(crate) use model::check;
 mod moderation;
 mod recruitment;
 use crate::{

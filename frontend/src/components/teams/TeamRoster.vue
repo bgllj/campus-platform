@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { useChat } from '@/lib/chat'
 import { useRouter } from 'vue-router'
 import { useResource, beijing } from '@/lib/club'
 import { useList, type Member, type Application, type Team, useTeamWrite } from '@/lib/teams'
@@ -11,6 +12,11 @@ import Pager from './TeamPager.vue'
 const props = defineProps<{ team: Team; captain: boolean }>()
 const emit = defineEmits<{ refresh: [] }>()
 const router = useRouter()
+const chat = useChat()
+const room = computed(() => chat.rooms.find((r) => r.team_id === props.team.id))
+onMounted(() => {
+  if (!room.value) void chat.refresh()
+})
 const url = `/api/v1/teams/${props.team.id}` as const
 const { data: members, error, load } = useResource<Member[]>(`${url}/members`)
 const page = ref(1)
@@ -49,8 +55,11 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
   <section class="roster sheet editor-box grid gap-5">
     <h2>{{ captain ? '管理队伍' : '队伍成员' }}</h2>
     <p class="text-sm text-muted">
-      已加入 {{ team.member_count }} /
-      {{ team.capacity }} 人。专属群聊房间已创建，实时聊天将在下一阶段开放。
+      已加入 {{ team.member_count }} / {{ team.capacity }} 人。<RouterLink
+        class="inline-flex items-center min-h-11 font-semibold text-action"
+        :to="room ? '/messages/' + room.id : '/messages'"
+        >进入队伍群聊{{ room?.unread ? ' · ' + room.unread + ' 条未读' : '' }} →</RouterLink
+      >
     </p>
     <div class="roster-controls flex flex-wrap gap-2">
       <template v-if="captain">

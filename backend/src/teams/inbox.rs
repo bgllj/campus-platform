@@ -21,5 +21,6 @@ pub(super) async fn read(State(s): State<Auth>, h: HeaderMap, Path(id): Path<Uui
     sqlx::query("UPDATE notifications SET read_at=coalesce(read_at,now()) WHERE recipient_id=$1 AND id=$2 RETURNING id")
  .bind(a.user_id()).bind(id).fetch_optional(&mut *tx).await?.ok_or(NotFound)?;
     tx.commit().await?;
+    s.hub.notice(a.user_id());
     Ok(data(id))
 }

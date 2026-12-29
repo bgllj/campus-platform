@@ -101,6 +101,7 @@ pub(super) async fn publish(
         .await?;
     revision(&mut tx, id, 1, uid, &v).await?;
     tx.commit().await?;
+    s.hub.notice(uid);
     Ok(data(id))
 }
 /// 更新招募并重新后审
@@ -134,6 +135,7 @@ pub(super) async fn edit(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    s.hub.team(id);
     Ok(data(id))
 }
 /// 关闭招募
@@ -158,6 +160,7 @@ pub(super) async fn close(
     settle(&mut tx, id, if t.expired { "expired" } else { "cancelled" }).await?;
     bump(&mut tx, id).await?;
     tx.commit().await?;
+    s.hub.team(id);
     Ok(data(id))
 }
 /// 重新招募
@@ -184,5 +187,6 @@ pub(super) async fn reopen(
         .await?;
     bump(&mut tx, id).await?;
     tx.commit().await?;
+    s.hub.team(id);
     Ok(data(id))
 }

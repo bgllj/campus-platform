@@ -173,6 +173,7 @@ pub(super) async fn reset(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    s.hub.session(id);
     Ok(StatusCode::NO_CONTENT)
 }
 

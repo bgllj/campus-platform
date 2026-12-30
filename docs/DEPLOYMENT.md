@@ -1,6 +1,116 @@
-# 部署、资源与性能验证计划
+# 计算机协会 · 0.11.0 首次部署
 
-以下为设计和后续操作规范。当前未构建镜像、访问生产服务器或运行负载。生产部署、真实服务器操作、域名、付费服务、恢复覆盖和不可逆变更均须负责人单独授权。
+**这是操作手册，不是上线通知。** 以下公网、证书、邮箱与生产命令仅供负责人批准后执行。若只想试用，直接看[隔离演练](OPERATIONS.md)，不要购买服务器或填写真实密钥。发布后参阅[日常运维](OPERATIONS.md)、[备份恢复](BACKUP.md)、[回滚](ROLLBACK.md)和[一期验收](ACCEPTANCE.md)。
+
+## 1. 购买前先核对
+
+选择单台 x86_64 Ubuntu Server 24.04 LTS，2 vCPU、2 GiB RAM、建议至少 40 GiB SSD。磁盘要同时放得下两版镜像、数据库、日志、14 天备份和一份恢复副本。确认有固定公网 IP、独立备份位置、SSH 密钥、控制台救援、SMTP 465 出站权限和域名管理权。核对当地上线要求。生产机不运行编译器、Vite 或 Mailpit。
+
+云防火墙入站只允许管理员固定 IP 的 SSH 22 和网站 TCP 80/443。发布前限制 443 为验收来源；80 用于证书。勿开放 3100、5432、5433、8025、1025 或 Docker API。Docker 发布端口可能绕开 UFW，务必在云端核查。仅配置域名 A 记录指向该机，未验证 IPv6 不加 AAAA；不用 CDN 或额外转发层。稍后用 `getent ahostsv4` 对比公网地址。核对 172.29.116.0/28 不与现有网络重叠，若冲突须一起修改 compose 的子网、分配段、web 地址及 TRUSTED_PROXY 并重新演练。
+
+## 2. 在新服务器安装 Docker
+
+用普通运维账号 SSH 登录，执行 `sudo -i` 后以下服务器命令均在 root 的 Bash 里执行。仅限全新 Ubuntu 24.04；已有 Docker 不重复安装，先检查版本，勿删除其他服务。参考 [Docker 官方安装说明](https://docs.docker.com/engine/install/ubuntu/)。
+
+```bash
+cd /root
+apt-get update
+apt-get install -y ca-certificates curl openssl certbot unzip cron nano
+install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod 0644 /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" >/etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker cron
+docker version && docker compose version
+```
+
+## 3. 在构建机制作并传送同一版本
+
+在有足够内存的 Linux amd64 构建机、干净 Git 仓库根目录，检出通过 CI 且获批准的提交。不要把 `.env`、证书、数据库或工作目录整体上传。CI 仅本地检验，不发布。构建脚本为两镜像添加版本和提交号标签；基础标签可变，保存这次的镜像 ID、归档摘要与 Git 提交，不用同名重建代替回滚。
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+git log -1 --oneline
+bash deploy/build.sh
+git archive --format=zip -o ../campus.zip HEAD
+docker pull postgres:17-alpine
+docker save ca-api:0.11.0 ca-web:0.11.0 postgres:17-alpine | gzip >../campus-images.tar.gz
+cd ..
+sha256sum campus.zip campus-images.tar.gz >SHA256SUMS
+read -rp '运维账号@服务器地址: ' target
+scp campus.zip campus-images.tar.gz SHA256SUMS "$target:"
+```
+
+在服务器 root 终端输入上传目录（如 `/home/运维账号`），通过另一可信渠道比对摘要，再导入。仅首次使用空的 `/opt/campus`。
+
+```bash
+read -rp '上传目录的绝对路径: ' inbox
+cd "$inbox" && sha256sum -c SHA256SUMS
+# 两项都 OK 才继续
+docker load -i campus-images.tar.gz
+mkdir -m 700 /opt/campus && unzip -q campus.zip -d /opt/campus
+cd /opt/campus
+bash deploy/configure.sh
+nano .env.production
+```
+
+## 4. 填配置
+
+脚本拒绝覆盖已有文件。它用 OpenSSL 生成 5 份独立随机值（每份 32 字节）：数据库管理、迁移、运行口令，以及认证和聊天证据密钥。不要换成示例或复用旧值。备份到受限密码库，记录配套版本。用编辑器填写 `SITE_HOST`（小写域名，无协议、斜杠或端口）、`SMTP_HOST`（服务商正式域名）、`SMTP_USER`、`SMTP_FROM`（已授权发件地址）、`SMTP_PASSWORD`（独立 SMTP 授权码，至少 12 字符；特殊字符按 Compose 单引号规则填写）。接收方为用户验证的数字 QQ 邮箱，发件人不必使用同一服务商。不要在聊天、命令行或工单输入秘密。
+
+经授权公网发布时在文件末尾另起三行填 `BIND_IP=0.0.0.0`、`HTTP_PORT=80`、`HTTPS_PORT=443`。未设置时只映射回环 8080/8443，测试程序使用独立 Host/Origin；正式浏览器登录只用标准 443。保存后按 Ctrl+O、回车、Ctrl+X。不要 `source` 配置，也不要打印展开后的 Compose。
+
+## 5. HTTPS 首签和自动续期
+
+80 空闲、DNS 正确后操作。首签采用 standalone，启用网站后改 webroot，续签无需停机。以下需要支持 `reconfigure` 的 Certbot；若命令缺失，按 [Certbot 指南](https://eff-certbot.readthedocs.io/en/stable/using.html) 升级后再继续。不要在生产使用自签证书。
+
+```bash
+cd /opt/campus
+chmod 600 .env.production
+bash deploy/compose.sh config --quiet
+host=$(sed -n 's/^SITE_HOST=//p' .env.production)
+getent ahostsv4 "$host"
+certbot certonly --standalone --cert-name "$host" -d "$host"
+bash deploy/cert.sh
+```
+
+## 6. 初始化、迁移与首次启动
+
+```bash
+cd /opt/campus
+bash deploy/deploy.sh
+bash deploy/healthcheck.sh
+host=$(sed -n 's/^SITE_HOST=//p' .env.production)
+curl -I "http://$host/teams"
+curl -fsS "https://$host/api/v1/health/ready"
+curl -fsS "https://$host/api/v1/version"
+```
+
+脚本使用独立项目 campus-live 和持久卷，先等 PostgreSQL 17，再创建 ca_owner 与 ca_app。前者单次运行 SQLx 0001–0008；后者无 DDL、只读账本、审计仅可读和追加。迁移失败即停止，按[回滚手册](ROLLBACK.md)排查。不要直接 `docker compose up`，那是开发配置。验收应见三服务 healthy、308、ok 与 0.11.0。TLS 证书私钥由 root 和容器 GID 101 读取；若开启用户命名空间映射需另核对 GID。
+
+```bash
+cd /opt/campus
+host=$(sed -n 's/^SITE_HOST=//p' .env.production)
+certbot reconfigure --cert-name "$host" --authenticator webroot --webroot-path /opt/campus/deploy/private/acme
+install -d /etc/letsencrypt/renewal-hooks/deploy
+printf '%s\n' '#!/bin/sh' 'exec /bin/bash /opt/campus/deploy/cert.sh' >/etc/letsencrypt/renewal-hooks/deploy/campus
+chmod 700 /etc/letsencrypt/renewal-hooks/deploy/campus
+systemctl enable --now certbot.timer
+certbot renew --cert-name "$host" --dry-run
+```
+
+## 7. 首位管理员和开放条件
+
+仅在限制验收来源的正式站点，由获批负责人自行注册、验证并登录。在本人浏览器开发者工具网络面板查看 `/api/v1/me` 响应，只取 `data.id`，不要复制整个响应、令牌或 Cookie。现场复核人、UUID、工单和时间后执行：
+
+```bash
+cd /opt/campus
+bash deploy/first-admin.sh
+```
+
+输入本人 UUID。脚本仅对无管理员库中的有效成员执行，锁表、更新角色、撤销会话、追加审计同事务提交。离线操作人的真实身份另记工单。重新登录验证后台；已有管理员时不要强行重跑。安排第二名独立经办人并另行授权、审计。按[备份](BACKUP.md)启用定时任务，完成[一期清单](ACCEPTANCE.md)和批准后才开放 443。下文为配置和复测细节。
 
 ## 环境与交付链
 
@@ -22,18 +132,18 @@
 | SMTP_HOST、SMTP_USER、SMTP_PASSWORD、SMTP_FROM | Release 服务必填，使用隐式 TLS 的 SMTP 中继（465）。调试版固定连接回环 1025。Mailpit 管理页仅限本机 8025，保留最多 50 封、最长约 1 小时。禁止对外开放，禁止用于生产。 |
 | QQ_AVATAR_ENABLED | 默认 false。确认上游服务条款、隐私告知和固定来源 HTTPS 连通性后启用。关闭时不请求新头像。用户撤回始终清除缓存。 |
 
-服务启动会校验必要配置。就绪探针不代表外部邮件或头像服务可用。上线前另行验证 SMTP 投递、失败告警、证书链，以及 Nginx 按真实来源限流。应用只信任 TCP 对端，反代后所有请求可能共用同一来源预算，不能直接信任客户端转发头。
+服务启动会校验必要配置。就绪探针不代表外部邮件或头像服务可用。上线前另行验证 SMTP 投递、失败告警、证书链，以及 Nginx 按真实来源限流。默认仅信 TCP 对端。仅当对端等于 TRUSTED_PROXY 时读取由 Nginx 重写的唯一 X-Real-IP，拒绝缺失或多值。
 
 ## 已实现的运行与排错流程
 
 1. 在目标环境核对数据库与应用版本。开发命令见 [README](../README.md)。`campus-api migrate` 单独连接数据库，连接上限 5 秒，迁移执行上限 60 秒。超时后先核实锁和已提交版本，校验失败须核对迁移源文件与版本，禁止直接改迁移账本。
 2. `campus-api serve` 或无参数启动。连接池最小 0、默认最大 5、获取超时 2 秒、空闲 300 秒、最长寿命 1800 秒。收到 Ctrl+C 或 Unix SIGTERM 开始优雅关闭，停止服务后等待池关闭最多 5 秒。
-3. `/api/v1/health/live` 失败先检查服务、端口和代理。仅 `/api/v1/health/ready` 失败时，按请求编号检查日志中的 Timeout、Database 或 Schema，核对连接池、网络、权限和迁移。修复后重新检查。探针仅验证连接、迁移账本与当前 20 张应用表及 team_catalogue 视图存在性。
+3. `/api/v1/health/live` 失败先检查服务、端口和代理。仅 `/api/v1/health/ready` 失败时，按请求编号检查日志中的 Timeout、Database 或 Schema，核对连接池、网络、权限和迁移。修复后重新检查。探针仅验证连接、迁移账本与当前 28 张应用表及 team_catalogue、case_overview 视图存在性。
 4. 当前就绪检查严格匹配版本。升级须预留切换窗口，旧二进制遇到更高迁移版本可能拒绝就绪。生产回退必须先在隔离库确认版本兼容性。
 
 ## 版本升级、报名与导出
 
-0.10.0 与 0.9.0 均使用迁移 0008。更新前后端后检查旧案件已回填，后台必须先领取再结案。禁止缓存证据响应和受限队列。保留 /tools、/tools/new、/tools/:id、/messages/:id、/activities/:id、/teams/:id、/me/*、/admin/* 的 SPA 路由回退。禁止代理缓存工具详情和 /api/v1/tools/{id}/visit 的 303 响应。原样转发核验后的 Location，下架或换链后复测旧版本返回 404 且无 Location。组队详情带访问者本人状态，禁止代理缓存。禁止代理缓存 CSV、账号及回执。关闭导出响应的代理磁盘缓冲，核对客户端 120 秒下载超时。按 501、1 万条合成报名测试并发读取、下载中断与清理，记录进程内存、池等待、磁盘增长和首页延迟。应用单次导出 100 行一批，全实例只允许一路，其他请求返回 429。浏览器会持有完整文件。上线前落实备份保留期限，隔离恢复后先清理过期报名再开放访问。
+0.11.0、0.10.0 与 0.9.0 均使用迁移 0008。更新前后端后检查旧案件已回填，后台必须先领取再结案。禁止缓存证据响应和受限队列。保留 /tools、/tools/new、/tools/:id、/messages/:id、/activities/:id、/teams/:id、/me/*、/admin/* 的 SPA 路由回退。禁止代理缓存工具详情和 /api/v1/tools/{id}/visit 的 303 响应。原样转发核验后的 Location，下架或换链后复测旧版本返回 404 且无 Location。组队详情带访问者本人状态，禁止代理缓存。禁止代理缓存 CSV、账号及回执。关闭导出响应的代理磁盘缓冲，核对客户端 120 秒下载超时。按 501、1 万条合成报名测试并发读取、下载中断与清理，记录进程内存、池等待、磁盘增长和首页延迟。应用单次导出 100 行一批，全实例只允许一路，其他请求返回 429。浏览器会持有完整文件。上线前落实备份保留期限，隔离恢复后先清理过期报名再开放访问。
 
 ## 证据密钥轮换
 
@@ -52,11 +162,11 @@
 
 ## 生产发布与回滚设计
 
-1. 通过 CI 的提交生成带提交号和不可变摘要的镜像，保留前一个可用摘要、配置版本、迁移号与发布说明。构建和运行分离，运行进程尽量非 root。容器重启策略拟用 unless-stopped，应用需支持信号优雅退出。
+1. 通过 CI 的提交生成带提交号和不可变摘要的镜像，保留前一个可用摘要、配置版本、迁移号与发布说明。构建和运行分离，运行进程尽量非 root。容器重启策略使用 unless-stopped，应用需支持信号优雅退出。
 2. 授权后先核对磁盘、备份、证书、回滚窗口和数据库兼容性。单次任务执行 SQLx 迁移，失败停止切流。就绪后验证同域 API、前端深链接、首页分区、认证与旧记录可见性。重启再核对记录。
 3. Nginx 为 /api/ 保留路径及正确状态码，禁止回退到 HTML。静态文件缺失返回 404，其余页面回退 index.html。入口文件重新验证，带内容哈希的资源长期缓存并压缩，动态响应禁存。限制体积和超时，证书续期后做外部检查，验证全站 HTTPS 后再启用 HSTS。
 4. 健康检查失败先看请求 ID、容器日志、池等待、磁盘和迁移状态。无状态应用可回退到兼容的上个镜像。若新库与旧版不兼容，停止写入并评估前向修复。未经授权不得覆盖数据库或丢弃新写入。
-5. 拟每日及迁移前用 pg_dump 自定义格式备份，校验摘要，异机加密保存，设权限和过期清理。恢复用 pg_restore 写入新建隔离库，核对版本、约束、行数、抽样详情及访问权限，撤销旧会话并验证只读应用。记录耗时、备份时间和潜在丢失窗口，获得切换批准后才改连接。保留旧库以便撤回。恢复目标和留存待定。
+5. 每日及迁移前用 pg_dump 自定义格式备份，校验摘要，异机加密保存，设权限和过期清理。恢复用 pg_restore 写入新建隔离库，核对版本、约束、行数、抽样详情及访问权限，撤销旧会话并验证只读应用。记录耗时、备份时间和潜在丢失窗口，获得切换批准后才改连接。保留旧库以便撤回。恢复目标和留存待定。
 
 ## 2 核 2 GB 试验起点
 

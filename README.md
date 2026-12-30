@@ -1,16 +1,18 @@
 # 计算机协会
 
-面向校园的协会展示、站内组队协作和工具分享。当前基线 [PRD V0.5](PRD.md)，Q1–Q8 已确认。阶段 9 已验收，阶段 10 联调与安全性能检查等待验收。
+面向校园的协会展示、站内组队协作和工具分享。当前基线 [PRD V0.5](PRD.md)，Q1–Q8 已确认。阶段 10 已完成；0.11.0 部署交付候选等待一期验收，尚未上线。
+
+**交付入口**：[新手部署](docs/DEPLOYMENT.md) · [运维与隔离复跑](docs/OPERATIONS.md) · [备份恢复](docs/BACKUP.md) · [版本回滚](docs/ROLLBACK.md) · [一期最终清单](docs/ACCEPTANCE.md)。根目录 Compose 仅用于开发。
 
 ## 文档导航
 
 - [需求复核](docs/REVIEW.md) · [技术决策](docs/DECISIONS.md) · [系统架构](docs/ARCHITECTURE.md)
 - [数据与状态](docs/DATABASE.md) · [HTTP](docs/API.md) · [WebSocket](docs/WEBSOCKET.md) · [权限安全](docs/SECURITY.md)
-- [页面规范](docs/UI_DESIGN.md) · [部署计划](docs/DEPLOYMENT.md) · [开发与验收](docs/DEVELOPMENT.md)
+- [页面规范](docs/UI_DESIGN.md) · [部署教程](docs/DEPLOYMENT.md) · [开发与验收](docs/DEVELOPMENT.md)
 - [进度](docs/PROGRESS.md) · [待办](docs/TODO.md) · [变更](CHANGELOG.md) · [协作约定](AGENTS.md)
 - [实测与复跑说明](docs/CAPACITY.md) · [试用任务与核对表](docs/TRIAL.md)
 
-## 运行阶段 10
+## 本地运行 0.11.0
 
 根路径已开放公共首页布局。登录、注册、找回和个人资料接入真实账号服务。已开放找队友、申请审批、公开讨论、站内通知和组队审核。队伍群聊和工具目录已开放。支持协会资料维护、活动发布、站内表单与外链报名、管理员 CSV 导出。系统检查见 `/dev`。接口见 [OpenAPI 契约](docs/openapi.json)。实际测试与限制见 [阶段报告](docs/PROGRESS.md)。
 

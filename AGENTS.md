@@ -1,6 +1,8 @@
 # 计算机协会协作约定
 
-始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.5 为准。对外名称统一为“计算机协会”。阶段 9 已验收。阶段 10 联调、安全与性能检查完成后等待验收，确认后再进入阶段 11 部署交付。
+始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.5 为准。对外名称统一为“计算机协会”。阶段 10 已完成；阶段 11 的 0.11.0 等待负责人验收，禁止自动上线或开始二期。
+
+- 生产候选见 deploy/、docs/DEPLOYMENT.md 与 docs/OPERATIONS.md。根 Compose 只开发，生产用独立项目、受限账号与卷。修改发布链须验证镜像、脚本、迁移、探针及新库恢复；绝不提交 deploy/private、环境文件或数据。
 
 - 测量方法见 docs/CAPACITY.md，试用流程见 docs/TRIAL.md。测试脚本仅连接本地 Compose 的独立随机数据库，不指向共享业务库或生产。保留原始样本，区分单条查询时间、HTTP 延迟与浏览器首次加载。禁止从短测外推目标服务器容量。
 

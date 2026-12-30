@@ -76,6 +76,8 @@ certbot certonly --standalone --cert-name "$host" -d "$host"
 bash deploy/cert.sh
 ```
 
+部署钩子先将文件暂存，独立核对叶证书剩余有效期超过 24 小时、站点域名、服务端用途、系统信任链及私钥配对。任一检查失败时保留在用文件，检查系统时钟、域名、完整链及私钥来源后重试。要在复制前单独预检，可执行 `bash deploy/check-cert.sh "$host" "/etc/letsencrypt/live/$host/fullchain.pem" "/etc/letsencrypt/live/$host/privkey.pem"`。不要在生产环境指定测试信任根。
+
 ## 6. 初始化、迁移与首次启动
 
 ```bash

@@ -53,7 +53,7 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
 </script>
 <template>
   <section class="roster sheet editor-box grid gap-5">
-    <h2>{{ captain ? '管理队伍' : '队伍成员' }}</h2>
+    <h2 :class="{ 'max-sm:sr-only': captain }">{{ captain ? '管理队伍' : '队伍成员' }}</h2>
     <p class="text-sm text-muted">
       已加入 {{ team.member_count }} / {{ team.capacity }} 人。<RouterLink
         class="inline-flex items-center min-h-11 font-semibold text-action"
@@ -88,29 +88,7 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
     </div>
     <FeedbackNote :problem="problem" />
     <Button v-if="problem" variant="outline" @click="emit('refresh')">刷新队伍状态</Button>
-    <StatePanel v-if="error" kind="error" :title="error" :retry="load" />
-    <div
-      v-for="m in members"
-      :key="m.id"
-      class="flex flex-wrap items-center justify-between gap-1 border-b border-line pb-2"
-    >
-      <span>{{ m.nickname }} <span v-if="m.captain" class="badge">队长</span></span>
-      <div v-if="captain && !m.captain" class="flex flex-wrap gap-2">
-        <Button size="sm" variant="ghost" :disabled="busy" @click="operate('transfer', m)"
-          >转让队长</Button
-        >
-        <Button
-          size="sm"
-          variant="ghost"
-          class="text-destructive"
-          :disabled="busy"
-          @click="operate('remove', m)"
-          >移除成员</Button
-        >
-      </div>
-    </div>
     <template v-if="captain">
-      <p class="text-sm text-muted">队长退出前须先转让队长身份或解散队伍。</p>
       <h3 class="text-lg">待审批申请</h3>
       <StatePanel
         v-if="apps.problem.value"
@@ -135,7 +113,7 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
           <p>介绍 · {{ a.intro }}</p>
           <p>技能 · {{ a.skills }}</p>
           <p>理由 · {{ a.reason }}</p>
-          <div class="flex flex-wrap gap-2">
+          <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Button :disabled="busy || team.state !== 'open'" @click="decide(a, 'approve')"
               >通过申请</Button
             >
@@ -147,6 +125,29 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
       </SwipeDeck>
       <Pager v-model="page" :more="apps.more.value" />
     </template>
+    <h3 v-if="captain" class="text-lg">队伍成员</h3>
+    <StatePanel v-if="error" kind="error" :title="error" :retry="load" />
+    <div
+      v-for="m in members"
+      :key="m.id"
+      class="flex flex-wrap items-center justify-between gap-1 border-b border-line pb-2"
+    >
+      <span>{{ m.nickname }} <span v-if="m.captain" class="badge">队长</span></span>
+      <div v-if="captain && !m.captain" class="flex flex-wrap gap-2">
+        <Button size="sm" variant="ghost" :disabled="busy" @click="operate('transfer', m)"
+          >转让队长</Button
+        >
+        <Button
+          size="sm"
+          variant="ghost"
+          class="text-destructive"
+          :disabled="busy"
+          @click="operate('remove', m)"
+          >移除成员</Button
+        >
+      </div>
+    </div>
+    <p v-if="captain" class="text-sm text-muted">队长退出前须先转让队长身份或解散队伍。</p>
   </section>
 </template>
 

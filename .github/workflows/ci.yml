@@ -58,3 +58,24 @@ jobs:
       - name: Stop CI services
         if: always() && runner.os == 'Linux'
         run: docker compose stop db mail
+  production-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CA_PROJECT: ca11lab
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate scripts and build local release images
+        run: |
+          for script in deploy/*.sh; do bash -n "$script"; done
+          bash deploy/build.sh
+      - name: Isolated TLS, migrations, readiness and restore
+        run: |
+          bash deploy/smoke.sh
+          docker run --rm ca-api:0.11.0 openapi | diff - docs/openapi.json
+          bash deploy/drill.sh
+      - name: Stop local stack
+        if: always() && hashFiles('.env.production') != ''
+        run: bash deploy/compose.sh down

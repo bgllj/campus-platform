@@ -130,3 +130,87 @@ test('双端群聊、断线补读、受限引用、公告、举报、禁言与�
   expect(errors).toEqual([])
   await phone.close()
 })
+
+test('刷新时收到消息，旧房间列表不能清掉未读，回到底部才标为已读', async ({ page, browser }) => {
+  test.setTimeout(90000)
+  await page.setViewportSize({ width: 1280, height: 850 })
+  const peer = await browser.newPage()
+  const captain = await member(page, '群聊队长')
+  const applicant = await member(peer, '群聊伙伴')
+  const title = '网页学习小组'
+  const team = await captain('/teams', {
+    title,
+    category: 'project',
+    capacity: 3,
+    skills: '网页',
+    tasks: '实现页面',
+    schedule: '周六',
+    deadline: new Date(Date.now() + 86400000).toISOString(),
+  })
+  const app = await applicant('/teams/' + team + '/applications', {
+    intro: '设计',
+    skills: '绘图',
+    reason: '共同学习',
+  })
+  await captain('/applications/' + app + '/decision', { decision: 'approve', version: 1 })
+  for (const p of [page, peer]) {
+    await p.goto('/messages')
+    await p.getByRole('link', { name: new RegExp(title) }).click()
+    await expect(p.getByText(/实时连接/)).toBeVisible()
+  }
+  const send = async (body: string) => {
+    await peer.getByLabel('群消息', { exact: true }).fill(body)
+    await peer.getByRole('button', { name: '发送', exact: true }).click()
+    await expect(page.locator('.bubble p').last()).toHaveText(body)
+  }
+  const summary = async () => (await (await page.request.get('/api/v1/rooms')).json()).data.rooms[0]
+  // Wait for the automatic refresh triggered by the initial read before holding a manual refresh.
+  const initialRead = page.waitForResponse(
+    async (response) =>
+      response.url().endsWith('/api/v1/rooms') &&
+      (await response.json()).data.rooms[0].last_read_seq === '1',
+  )
+  await send('本周讨论主题与进度\n'.repeat(40).trim())
+  await initialRead
+  const log = page.getByRole('log')
+  await log.evaluate((el) => (el.scrollTop = 0))
+  await expect(page.getByRole('button', { name: '回到最新' })).toBeVisible()
+
+  // Hold the real HTTP snapshot while the existing socket delivers the next message.
+  let release!: () => void
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let captured!: (count: number) => void
+  const snapshot = new Promise<number>((resolve) => (captured = resolve))
+  await page.route(
+    '**/api/v1/rooms',
+    async (route) => {
+      const response = await route.fetch()
+      captured((await response.json()).data.rooms[0].unread)
+      await held
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  const delivered = page.waitForResponse('**/api/v1/rooms')
+  const jump = page.getByRole('button', { name: '1 条新消息' })
+  try {
+    await page.getByRole('button', { name: '刷新群聊' }).click()
+    expect(await snapshot).toBe(0)
+    await send('请查看新进度')
+    await expect(jump).toBeVisible()
+  } finally {
+    release()
+  }
+  await (await delivered).finished()
+  await page.waitForTimeout(900)
+  expect((await summary()).unread).toBe(1)
+  expect(await log.evaluate((el) => el.scrollTop)).toBe(0)
+  await expect(page.locator('.room-link .unread')).toHaveText('1')
+  await expect(page.getByTestId('unread')).toHaveText('1')
+  await jump.click()
+  await expect.poll(async () => (await summary()).unread).toBe(0)
+  await expect(page.getByTestId('unread')).toHaveCount(0)
+  await expect(page.locator('.room-link .unread')).toHaveCount(0)
+  await expect(jump).toHaveCount(0)
+  await peer.close()
+})

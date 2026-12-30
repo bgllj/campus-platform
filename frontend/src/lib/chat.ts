@@ -144,6 +144,21 @@ export const useChat = defineStore('chat', () => {
         reset()
         revoked.value = '成员身份已变更，请重新选择队伍。'
       }
+      // HTTP owns membership and metadata. A socket can advance a room after the
+      // snapshot was taken, even if the user has since switched rooms.
+      const live = new Map(rooms.value.map((r) => [r.id, r]))
+      for (const next of index.rooms) {
+        const current = live.get(next.id)
+        if (!current || current.membership_id !== next.membership_id) continue
+        if (BigInt(next.last_seq) < BigInt(current.last_seq)) {
+          // A concurrent read on another device needs a fresh server count.
+          if (next.last_read_seq !== current.last_read_seq) schedule()
+          next.last_seq = current.last_seq
+          next.unread = current.unread
+        }
+        if (next.id === selected.value && readAt && BigInt(next.last_seq) <= BigInt(readAt))
+          next.unread = 0
+      }
       rooms.value = index.rooms
       notifications.value = index.notifications
       problem.value = ''
@@ -264,7 +279,7 @@ export const useChat = defineStore('chat', () => {
       return
     if (command('room.read', { room_id: selected.value, seq: high })) {
       readAt = high
-      room.value.unread = 0
+      if (BigInt(high) >= BigInt(room.value.last_seq)) room.value.unread = 0
     }
   }
   function retrySend(d: Draft) {
@@ -355,7 +370,12 @@ export const useChat = defineStore('chat', () => {
       if (seq <= BigInt(high)) return
       high = m.data.seq
       add([m.data])
-      if (room.value && m.data.author?.id !== account.profile?.id) room.value.unread++
+      // The inverse race is possible too: the list may already count this frame.
+      const current = room.value
+      if (current && seq > BigInt(current.last_seq)) {
+        current.last_seq = m.data.seq
+        if (m.data.author && m.data.author.id !== account.profile?.id) current.unread++
+      }
     }
   }
   function connect() {

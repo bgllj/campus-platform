@@ -35,6 +35,7 @@ impl Config {
             "SMTP_USER",
             "SMTP_PASSWORD",
             "SMTP_FROM",
+            "TRUSTED_PROXY",
             "API_BIND",
             "DB_POOL_MAX",
             "DATABASE_URL",
@@ -93,6 +94,25 @@ impl Config {
         };
         if database.get_database().is_none_or(str::is_empty) {
             return Err("DATABASE_URL 必须明确指定数据库");
+        }
+        if !development {
+            let url = reqwest::Url::parse(get("DATABASE_URL").unwrap_or_default())
+                .map_err(|_| "DATABASE_URL 无效")?;
+            if matches!(database.get_username(), "" | "postgres")
+                || url
+                    .password()
+                    .is_none_or(|p| p.len() < 24 || p.bytes().all(|b| b == p.as_bytes()[0]))
+                || (database.get_username() == "campus"
+                    && !database.get_database().is_some_and(|name| {
+                        name.starts_with("ca_bench_")
+                            && matches!(database.get_host(), "127.0.0.1" | "localhost")
+                    }))
+                || url.query().is_some()
+                || url.fragment().is_some()
+                || matches!(database.get_database(), Some("postgres" | "campus_dev"))
+            {
+                return Err("DATABASE_URL 须用独立账号、强口令与专用库，禁止附加参数");
+            }
         }
         Ok(Self {
             bind,

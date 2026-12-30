@@ -33,9 +33,29 @@ async fn run() -> Result<(), &'static str> {
     let mut args = env::args().skip(1);
     let command = args.next();
     if args.next().is_some() {
-        return Err("仅支持 serve、migrate、rotate-evidence 或 openapi");
+        return Err("仅支持 serve、health、migrate、rotate-evidence 或 openapi");
     }
     match command.as_deref() {
+        Some("health") => {
+            let address = Config::load()?.bind;
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let probe = async {
+                let mut socket =
+                    tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, address.port()))
+                        .await?;
+                socket.write_all(b"GET /api/v1/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await?;
+                let mut status = [0; 13];
+                socket.read_exact(&mut status).await?;
+                Ok::<_, std::io::Error>(&status == b"HTTP/1.1 200 ")
+            };
+            if !matches!(
+                tokio::time::timeout(Duration::from_secs(4), probe).await,
+                Ok(Ok(true))
+            ) {
+                return Err("API 未就绪");
+            }
+            return Ok(());
+        }
         Some("openapi") => {
             println!(
                 "{}",
@@ -57,7 +77,7 @@ async fn run() -> Result<(), &'static str> {
             return Ok(());
         }
         Some("serve") | None => {}
-        _ => return Err("仅支持 serve、migrate、rotate-evidence 或 openapi"),
+        _ => return Err("仅支持 serve、health、migrate、rotate-evidence 或 openapi"),
     }
     let config = Config::load()?;
     let settings = campus_api::auth::Settings::load()?;

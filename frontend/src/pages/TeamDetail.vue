@@ -4,8 +4,9 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, Clock3, UsersRound } from '@lucide/vue'
 import { useResource, beijing } from '@/lib/club'
+import { useChat } from '@/lib/chat'
 import { useAccount, avatarPattern } from '@/lib/account'
-import { type Team, categories, states, reviews } from '@/lib/teams'
+import { type Team, states, reviews } from '@/lib/teams'
 import { Button } from '@/components/ui/button'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import AccountAvatar from '@/components/AccountAvatar.vue'
@@ -24,6 +25,15 @@ async function reload() {
   await load()
   refresh.value++
 }
+// On approval the existing socket refreshes the room index. Recheck the
+// server-side membership before showing the roster or the chat link.
+const chat = useChat()
+watch(
+  () => t.value?.pending && chat.rooms.some((room) => room.team_id === id),
+  (joined) => {
+    if (joined) void reload()
+  },
+)
 function resume() {
   if (document.visibilityState === 'visible') void reload()
 }
@@ -45,9 +55,11 @@ onUnmounted(() => {
   <div class="wrap page-section mobile-detail">
     <div class="flex items-center gap-3 sm:contents">
       <RouterLink
-        to="/teams"
+        :to="t?.ride ? '/teams/carpool' : '/teams'"
         class="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-semibold text-action sm:mb-4"
-        ><ArrowLeft class="size-4" aria-hidden="true" />查看其他队伍</RouterLink
+        ><ArrowLeft class="size-4" aria-hidden="true" />{{
+          t?.ride ? '查看其他行程' : '查看其他队伍'
+        }}</RouterLink
       >
       <h1 v-if="t && deck?.current" class="team-context ml-auto truncate text-muted sm:hidden">
         {{ t.title }}
@@ -72,8 +84,10 @@ onUnmounted(() => {
       >
         <article data-slide="招募详情" class="sheet editor-box grid min-w-0 gap-5">
           <div class="flex flex-wrap items-center gap-3 text-sm">
-            <strong class="text-action">{{ categories[t.category] }}</strong>
-            <span class="badge" :data-open="t.state === 'open'">{{ states[t.state] }}</span>
+            <strong class="text-action">{{ t.module_name }}</strong>
+            <span class="badge" :data-open="t.module_enabled && t.state === 'open'">{{
+              !t.module_enabled ? '分类已停用' : t.ride && t.expired ? '已出发' : states[t.state]
+            }}</span>
             <span class="text-muted" v-if="t.member || t.review === 'pending'">{{
               reviews[t.review]
             }}</span>
@@ -92,24 +106,29 @@ onUnmounted(() => {
           >
             <span class="inline-flex items-center gap-2"
               ><UsersRound class="size-4 text-action" aria-hidden="true" />{{ t.member_count }} /
-              {{ t.capacity }} 人<span v-if="t.state === 'open'" class="font-semibold text-action"
-                >还缺 {{ t.vacancies }} 人</span
+              {{ t.capacity }} 人<span
+                v-if="t.module_enabled && t.state === 'open'"
+                class="font-semibold text-action"
+                >{{ t.ride ? '余 ' + t.vacancies + ' 座' : '还缺 ' + t.vacancies + ' 人' }}</span
               ></span
             >
             <span class="inline-flex items-center gap-2"
-              ><Clock3 class="size-4 text-action" aria-hidden="true" />{{
-                beijing(t.deadline)
-              }}
-              截止（北京时间）</span
+              ><Clock3 class="size-4 text-action" aria-hidden="true" />{{ beijing(t.deadline) }}
+              {{ t.ride ? '出发' : '截止' }}（北京时间）</span
             >
           </div>
           <div
-            v-for="(label, k) in { skills: '所需技能', tasks: '任务与分工', schedule: '协作时间' }"
+            v-for="(label, k) in t.ride
+              ? { skills: '出行方式', schedule: '人均费用', tasks: '行程备注' }
+              : { skills: '所需技能', tasks: '任务与分工', schedule: '协作时间' }"
             :key="k"
           >
             <h2 class="mb-2 text-lg">{{ label }}</h2>
             <p class="whitespace-pre-line">{{ t[k] }}</p>
           </div>
+          <p v-if="t.ride" class="text-sm text-muted">
+            请在群内核对集合点和车辆信息。平台未核验在校身份及驾驶资质，请勿预付费用。
+          </p>
           <p v-if="t.removed" class="text-destructive">下架原因 · {{ t.removal_reason }}</p>
           <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
             <span>第 {{ t.revision }} 版 · {{ beijing(t.updated_at) }} 更新</span>
@@ -129,15 +148,21 @@ onUnmounted(() => {
                 : '队伍成员'
               : t.pending
                 ? '我的申请'
-                : t.state === 'open'
-                  ? '申请加入'
+                : t.state === 'open' && t.module_enabled
+                  ? t.ride
+                    ? '申请同行'
+                    : '申请加入'
                   : '招募状态'
           "
           class="min-w-0 lg:col-start-2 lg:row-span-2"
         >
           <Roster v-if="t.member" :team="t" :captain="captain" :key="refresh" @refresh="reload" />
           <div v-else class="sheet editor-box grid gap-4">
-            <template v-if="t.pending"
+            <template v-if="!t.module_enabled"
+              ><h2>该分类已停用</h2>
+              <p>暂不接受申请或通过审批。</p></template
+            >
+            <template v-else-if="t.pending"
               ><h2>已提交申请</h2>
               <p>审批结果将发送到站内通知。</p>
               <RouterLink class="text-action" to="/me/applications"
@@ -154,14 +179,26 @@ onUnmounted(() => {
                 }}
               </p></template
             >
-            <ApplyForm v-else-if="account.profile" :id="id" @sent="reload" />
+            <ApplyForm
+              v-else-if="account.profile"
+              :id="id"
+              :key="t.ride ? t.revision : id"
+              :ride-revision="t.ride ? t.revision : undefined"
+              @sent="reload"
+            />
             <template v-else
-              ><h2>想加入这支队伍？</h2>
-              <p>填写个人介绍、技术能力和申请理由，等待队长审批。</p>
+              ><h2>{{ t.ride ? '想一起同行？' : '想加入这支队伍？' }}</h2>
+              <p>
+                {{
+                  t.ride
+                    ? '申请 1 个座位，队长通过后自动加入群聊。'
+                    : '填写个人介绍、技术能力和申请理由，等待队长审批。'
+                }}
+              </p>
               <Button as-child
-                ><RouterLink :to="{ path: '/login', query: { next: '/teams/' + id + '#apply' } }"
-                  >登录后申请加入</RouterLink
-                ></Button
+                ><RouterLink :to="{ path: '/login', query: { next: '/teams/' + id + '#apply' } }">{{
+                  t.ride ? '登录后申请同行' : '登录后申请加入'
+                }}</RouterLink></Button
               ></template
             >
           </div>

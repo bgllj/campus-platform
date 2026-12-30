@@ -90,6 +90,9 @@ async function act(action: 'save' | 'logout') {
         ><RouterLink to="/admin/tools">工具管理</RouterLink></Button
       >
       <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+        ><RouterLink to="/admin/team-modules">组队模块管理</RouterLink></Button
+      >
+      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/teams">组队审核</RouterLink></Button
       >
       <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5"

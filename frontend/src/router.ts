@@ -33,6 +33,24 @@ export const router = createRouter({
       meta: { title: '找队友' },
     },
     {
+      path: '/teams/carpool',
+      name: 'carpool',
+      component: () => import('./pages/CarpoolPage.vue'),
+      meta: { title: '校园拼车' },
+    },
+    {
+      path: '/teams/carpool/new',
+      name: 'carpool-new',
+      component: () => import('./pages/RideEditor.vue'),
+      meta: { title: '发布拼车', member: true },
+    },
+    {
+      path: '/admin/team-modules',
+      name: 'team-modules',
+      component: () => import('./pages/TeamModules.vue'),
+      meta: { title: '组队模块管理', member: true, admin: true },
+    },
+    {
       path: '/teams/new',
       name: 'new-team',
       component: () => import('./pages/TeamEditor.vue'),

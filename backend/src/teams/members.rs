@@ -1,6 +1,6 @@
 use super::*;
 
-macro_rules! apps_sql { ($tail:literal)=>{concat!("SELECT a.id,a.team_id,CASE WHEN c.removed THEN '已下架招募' ELSE c.title END AS title,
+macro_rules! apps_sql { ($tail:literal)=>{concat!("SELECT a.id,a.team_id,c.category='carpool' AS carpool,CASE WHEN c.removed THEN '已下架招募' ELSE c.title END AS title,
  a.version,u.nickname,CASE WHEN c.expired AND a.state='pending' THEN 'expired' ELSE a.state END state,
  a.intro,a.skills,a.reason,a.created_at FROM applications a JOIN team_catalogue c ON c.id=a.team_id JOIN users u ON u.id=a.applicant_id ",$tail)}; }
 /// 申请入队
@@ -30,6 +30,13 @@ pub(super) async fn apply(
         return Err(ApplicationPending);
     }
     t.open()?;
+    modules::require_enabled(&mut tx, &t.category).await?;
+    if t.ride.is_some() && v.ride_revision != Some(t.revision) {
+        return Err(StaleVersion);
+    }
+    if t.ride.is_none() && v.ride_revision.is_some() {
+        return Err(ValidationFailed);
+    }
     let inserted = sqlx::query(
         "INSERT INTO applications(id,team_id,applicant_id,intro,skills,reason)
  SELECT $1,$2,$3,$4,$5,$6 WHERE clock_timestamp()<$7",
@@ -134,6 +141,7 @@ async fn process(s: Auth, h: HeaderMap, r: RequestId, id: Uuid, v: i64, decision
     let mut member = None;
     if approve {
         t.open()?;
+        modules::require_enabled(&mut tx, &t.category).await?;
         let seq: i64 = sqlx::query_scalar(
             "SELECT last_seq FROM chat_rooms WHERE team_id=$1 AND archived_at IS NULL FOR UPDATE",
         )

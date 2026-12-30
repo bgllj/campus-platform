@@ -1,17 +1,24 @@
 //! One team is the serialization boundary for roster, recruitment and discussion changes.
 macro_rules! select_sql {
-    ($tail:literal) => { select_sql!(@from " FROM team_catalogue c ", $tail) };
-    (@from $($source:literal),+) => { concat!("SELECT c.*,
+    ($tail:literal) => { select_sql!(@from " FROM team_catalogue c JOIN team_modules tm ON tm.code=c.category ", $tail) };
+    (@from $($source:literal),+) => { concat!("SELECT c.*,tm.name AS module_name,tm.enabled AS module_enabled,
+ CASE WHEN c.category='carpool' THEN (
+   SELECT jsonb_build_object('origin',v.ride_origin,'destination',v.ride_destination,
+      'mode',v.ride_mode,'cost',v.ride_cost)
+   FROM recruitment_revisions v WHERE v.team_id=c.id AND v.revision=c.revision
+ ) END AS ride,
  EXISTS(SELECT FROM team_memberships m WHERE m.team_id=c.id AND m.user_id=$1 AND m.ended_at IS NULL) member,
  EXISTS(SELECT FROM applications a WHERE a.team_id=c.id AND a.applicant_id=$1 AND a.state='pending' AND NOT c.expired) pending
  ", $($source),+) };
 }
+mod carpool;
 mod discussion;
 mod inbox;
 mod members;
 mod model;
 pub(crate) use model::check;
 mod moderation;
+mod modules;
 pub(crate) use moderation::remove_reported;
 mod recruitment;
 use crate::common::{Data, Page, Paging, claim};
@@ -153,6 +160,12 @@ pub(crate) fn routes() -> Router<Auth> {
             "/api/v1/comments/{id}/like",
             put(discussion::like).delete(discussion::unlike),
         )
+        .route("/api/v1/team-modules", get(modules::active))
+        .route(
+            "/api/v1/admin/team-modules",
+            get(modules::all).post(modules::create),
+        )
+        .route("/api/v1/admin/team-modules/{code}", put(modules::update))
         .route("/api/v1/admin/recruitments", get(moderation::queue))
         .route(
             "/api/v1/admin/recruitments/{id}/reviews",
@@ -165,6 +178,10 @@ pub(crate) fn routes() -> Router<Auth> {
 }
 #[derive(OpenApi)]
 #[openapi(paths(
+    modules::active,
+    modules::all,
+    modules::create,
+    modules::update,
     recruitment::list,
     recruitment::mine,
     recruitment::detail,

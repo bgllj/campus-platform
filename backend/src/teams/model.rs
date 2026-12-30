@@ -6,6 +6,13 @@ use unicode_normalization::UnicodeNormalization;
 pub(super) struct Search {
     pub q: Option<String>,
     pub category: Option<String>,
+    /// Only available for category=carpool.
+    pub origin: Option<String>,
+    pub destination: Option<String>,
+    /// Beijing calendar day (YYYY-MM-DD).
+    pub day: Option<String>,
+    /// taxi or car.
+    pub mode: Option<String>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
 }
@@ -26,18 +33,24 @@ pub(super) struct Inbox {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Recruitment {
+    #[serde(default)]
     pub title: String,
     pub category: String,
+    #[serde(default)]
     pub skills: String,
     pub tasks: String,
+    #[serde(default)]
     pub schedule: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ride: Option<carpool::Ride>,
     pub capacity: i32,
     #[serde(with = "time::serde::rfc3339")]
     pub deadline: OffsetDateTime,
     pub version: Option<i64>,
 }
 pub fn category(s: &str) -> bool {
-    matches!(s, "competition" | "project" | "study")
+    matches!(s, "competition" | "project" | "study" | "carpool")
+        || (s.len() == 36 && Uuid::parse_str(s).is_ok())
 }
 impl Recruitment {
     pub fn validate(&self) -> Result<()> {
@@ -170,6 +183,10 @@ pub(super) struct Team {
     pub id: Uuid,
     pub version: i64,
     pub revision: i32,
+    #[sqlx(json(nullable))]
+    pub ride: Option<carpool::Ride>,
+    pub module_name: String,
+    pub module_enabled: bool,
     pub title: String,
     pub category: String,
     pub skills: String,
@@ -247,6 +264,7 @@ pub(super) struct TeamMember {
 }
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub(super) struct Application {
+    pub carpool: bool,
     pub id: Uuid,
     pub team_id: Uuid,
     pub title: String,
@@ -298,6 +316,9 @@ pub(super) struct TeamReport {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Apply {
+    /// Required for ride applications. Must match the reviewed itinerary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ride_revision: Option<i32>,
     pub intro: String,
     pub skills: String,
     pub reason: String,

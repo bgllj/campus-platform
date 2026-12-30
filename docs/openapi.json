@@ -3,7 +3,7 @@
   "info": {
     "title": "计算机协会",
     "description": "系统端点、账号、协会、活动、报名、组队、讨论、实时群聊、工具分享与反馈治理服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/api/v1/activities": {
@@ -3356,6 +3356,568 @@
         "responses": {
           "200": {
             "description": "审计解除处罚，已注销会话不恢复",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_String"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或来源校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突，请刷新",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求内容过大",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求必须是 JSON",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/team-modules": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "全部组队分类（含停用）",
+        "operationId": "admin_team_modules",
+        "responses": {
+          "200": {
+            "description": "分类设置",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_Vec_TeamModule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或来源校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突，请刷新",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "新增普通组队分类",
+        "operationId": "create_team_module",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "新增分类代码",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_String"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或来源校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突，请刷新",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求内容过大",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求必须是 JSON",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/team-modules/{code}": {
+      "put": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "编辑、排序或启停组队分类",
+        "operationId": "update_team_module",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "分类代码",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -9960,6 +10522,85 @@
         ]
       }
     },
+    "/api/v1/team-modules": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "已启用的组队分类，按显示顺序返回",
+        "operationId": "list_team_modules",
+        "responses": {
+          "200": {
+            "description": "公开分类",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_Vec_TeamModule"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teams": {
       "get": {
         "tags": [
@@ -9979,6 +10620,41 @@
           {
             "name": "category",
             "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only available for category=carpool.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "description": "Beijing calendar day (YYYY-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "description": "taxi or car.",
             "required": false,
             "schema": {
               "type": "string"
@@ -14102,6 +14778,9 @@
           "UNSUPPORTED_MEDIA",
           "VALIDATION_FAILED",
           "RATE_LIMITED",
+          "MODULE_DISABLED",
+          "DUPLICATE_MODULE",
+          "RIDE_LOCKED",
           "TEAM_FULL",
           "ALREADY_MEMBER",
           "APPLICATION_PENDING",
@@ -14120,6 +14799,7 @@
       "Application": {
         "type": "object",
         "required": [
+          "carpool",
           "id",
           "team_id",
           "title",
@@ -14132,6 +14812,9 @@
           "created_at"
         ],
         "properties": {
+          "carpool": {
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -14181,6 +14864,14 @@
           },
           "reason": {
             "type": "string"
+          },
+          "ride_revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required for ride applications. Must match the reviewed itinerary."
           },
           "skills": {
             "type": "string"
@@ -14629,6 +15320,8 @@
               "id",
               "version",
               "revision",
+              "module_name",
+              "module_enabled",
               "title",
               "category",
               "skills",
@@ -14696,6 +15389,12 @@
                 "type": "integer",
                 "format": "int32"
               },
+              "module_enabled": {
+                "type": "boolean"
+              },
+              "module_name": {
+                "type": "string"
+              },
               "pending": {
                 "type": "boolean"
               },
@@ -14718,6 +15417,16 @@
               "revision": {
                 "type": "integer",
                 "format": "int32"
+              },
+              "ride": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Ride"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "schedule": {
                 "type": "string"
@@ -14910,6 +15619,50 @@
                 "user_public": {
                   "type": "string",
                   "format": "uuid"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Data_Vec_TeamModule": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "name",
+                "description",
+                "position",
+                "enabled",
+                "version"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "integer",
+                  "format": "int32"
+                },
+                "version": {
+                  "type": "integer",
+                  "format": "int64"
                 }
               }
             }
@@ -15218,6 +15971,38 @@
           }
         }
       },
+      "ModuleInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "position",
+          "enabled"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "Mute": {
         "type": "object",
         "required": [
@@ -15282,6 +16067,7 @@
             "items": {
               "type": "object",
               "required": [
+                "carpool",
                 "id",
                 "team_id",
                 "title",
@@ -15294,6 +16080,9 @@
                 "created_at"
               ],
               "properties": {
+                "carpool": {
+                  "type": "boolean"
+                },
                 "created_at": {
                   "type": "string",
                   "format": "date-time"
@@ -15671,6 +16460,8 @@
                 "id",
                 "version",
                 "revision",
+                "module_name",
+                "module_enabled",
                 "title",
                 "category",
                 "skills",
@@ -15738,6 +16529,12 @@
                   "type": "integer",
                   "format": "int32"
                 },
+                "module_enabled": {
+                  "type": "boolean"
+                },
+                "module_name": {
+                  "type": "string"
+                },
                 "pending": {
                   "type": "boolean"
                 },
@@ -15760,6 +16557,16 @@
                 "revision": {
                   "type": "integer",
                   "format": "int32"
+                },
+                "ride": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Ride"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "schedule": {
                   "type": "string"
@@ -16423,11 +17230,8 @@
       "Recruitment": {
         "type": "object",
         "required": [
-          "title",
           "category",
-          "skills",
           "tasks",
-          "schedule",
           "capacity",
           "deadline"
         ],
@@ -16442,6 +17246,16 @@
           "deadline": {
             "type": "string",
             "format": "date-time"
+          },
+          "ride": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ride"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "type": "string"
@@ -16613,6 +17427,41 @@
         },
         "additionalProperties": false
       },
+      "Ride": {
+        "type": "object",
+        "required": [
+          "origin",
+          "destination",
+          "mode"
+        ],
+        "properties": {
+          "cost": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Estimated CNY per person. Zero means free, null means share the actual cost."
+          },
+          "destination": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RideMode"
+          },
+          "origin": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RideMode": {
+        "type": "string",
+        "enum": [
+          "taxi",
+          "car"
+        ]
+      },
       "Room": {
         "type": "object",
         "required": [
@@ -16736,6 +17585,8 @@
           "id",
           "version",
           "revision",
+          "module_name",
+          "module_enabled",
           "title",
           "category",
           "skills",
@@ -16803,6 +17654,12 @@
             "type": "integer",
             "format": "int32"
           },
+          "module_enabled": {
+            "type": "boolean"
+          },
+          "module_name": {
+            "type": "string"
+          },
           "pending": {
             "type": "boolean"
           },
@@ -16825,6 +17682,16 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "ride": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Ride"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "type": "string"
@@ -16913,6 +17780,39 @@
             "format": "int64"
           },
           "page_size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TeamModule": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "description",
+          "position",
+          "enabled",
+          "version"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
             "type": "integer",
             "format": "int64"
           }

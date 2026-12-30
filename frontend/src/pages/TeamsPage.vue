@@ -2,23 +2,36 @@
 import SwipeDeck from '@/components/SwipeDeck.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Plus, Search } from '@lucide/vue'
+import { Plus, Search, CarFront } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import TeamLinks from '@/components/teams/TeamLinks.vue'
 import TeamCard from '@/components/teams/TeamCard.vue'
 import Pager from '@/components/teams/TeamPager.vue'
-import { useList, categories, type Team } from '@/lib/teams'
+import { useResource } from '@/lib/club'
+import { useList, type TeamModule, type Team } from '@/lib/teams'
 const route = useRoute(),
   router = useRouter()
 const mine = route.name === 'mine'
+const {
+  data: modules,
+  error: moduleError,
+  load: refreshModules,
+} = useResource<TeamModule[]>('/api/v1/team-modules')
+const selected = computed(() => modules.value?.find((m) => m.code === category.value))
 const keyword = computed(() =>
   typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 64) : '',
 )
 const category = computed(() =>
-  typeof route.query.category === 'string' && Object.hasOwn(categories, route.query.category)
+  typeof route.query.category === 'string' &&
+  modules.value?.some((m) => m.code === route.query.category)
     ? route.query.category
     : '',
+)
+const createLink = computed(() =>
+  selected.value?.code === 'carpool'
+    ? '/teams/carpool/new'
+    : { path: '/teams/new', query: { category: selected.value?.code } },
 )
 const text = ref(keyword.value)
 watch(keyword, (v) => (text.value = v))
@@ -51,7 +64,7 @@ const { rows, more, problem, load, loading } = useList<Team>(
         </p>
       </div>
       <Button as-child class="rounded-full"
-        ><RouterLink to="/teams/new"><Plus aria-hidden="true" />发起招募</RouterLink></Button
+        ><RouterLink :to="createLink"><Plus aria-hidden="true" />发起招募</RouterLink></Button
       >
     </div>
     <div v-if="!mine" class="team-filter mb-7 grid gap-4">
@@ -68,18 +81,46 @@ const { rows, more, problem, load, loading } = useList<Team>(
           ><Search aria-hidden="true" />搜索</Button
         >
       </form>
-      <div class="flex flex-wrap gap-1 sm:gap-3">
+      <StatePanel
+        v-if="moduleError"
+        kind="error"
+        title="无法加载分类"
+        :description="moduleError"
+        :retry="refreshModules"
+      />
+      <div v-else class="flex flex-wrap gap-1 overflow-x-auto p-1 sm:gap-3">
         <Button
-          v-for="(name, key) in { '': '全部', ...categories }"
-          :key="key"
-          :variant="category === key ? 'secondary' : 'ghost'"
-          :aria-pressed="category === key"
+          :variant="!category ? 'secondary' : 'ghost'"
           size="sm"
           class="rounded-full px-3"
-          @click="filter(key)"
-          >{{ name }}</Button
+          :aria-pressed="!category"
+          @click="filter('')"
+          >全部</Button
         >
+        <template v-for="m in modules" :key="m.code">
+          <Button
+            v-if="m.code === 'carpool'"
+            as-child
+            variant="outline"
+            size="sm"
+            class="shrink-0 rounded-full text-action"
+          >
+            <RouterLink to="/teams/carpool"><CarFront aria-hidden="true" />{{ m.name }}</RouterLink>
+          </Button>
+          <Button
+            v-else
+            :variant="category === m.code ? 'secondary' : 'ghost'"
+            :aria-pressed="category === m.code"
+            size="sm"
+            class="rounded-full px-3"
+            @click="filter(m.code)"
+            >{{ m.name }}</Button
+          >
+        </template>
       </div>
+      <p v-if="selected?.description" class="text-sm text-muted wrap-anywhere">
+        {{ selected.description }}
+      </p>
       <div v-if="keyword" class="flex flex-wrap items-center gap-3 text-sm text-muted">
         <span class="wrap-anywhere">备赛关键词 · {{ keyword }}</span
         ><button class="min-h-11 text-action" @click="filter(category, '')">清空关键词</button>
@@ -109,7 +150,7 @@ const { rows, more, problem, load, loading } = useList<Team>(
     >
       <Button v-if="category || keyword" variant="outline" @click="filter('', '')">清空筛选</Button>
       <Button as-child variant="outline"
-        ><RouterLink :to="mine ? '/teams' : '/teams/new'">{{
+        ><RouterLink :to="mine ? '/teams' : createLink">{{
           mine ? '浏览招募' : '发起招募'
         }}</RouterLink></Button
       >

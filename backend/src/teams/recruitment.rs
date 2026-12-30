@@ -13,11 +13,17 @@ pub(super) async fn list(
         page_size: q.page_size,
     };
     let (offset, limit) = pg.bounds()?;
-    let term = q.q.unwrap_or_default();
+    let term = q.q.as_deref().unwrap_or_default();
     if term.chars().count() > 64
         || term.contains('\0')
         || q.category.as_deref().is_some_and(|c| !category(c))
     {
+        return Err(ValidationFailed);
+    }
+    if q.category.as_deref() == Some("carpool") {
+        return Ok(pg.page(carpool::search(&s.pool, uid, &q, offset, limit).await?));
+    }
+    if q.origin.is_some() || q.destination.is_some() || q.day.is_some() || q.mode.is_some() {
         return Err(ValidationFailed);
     }
     // Search the current revision in feed order. Only qualifying candidates need
@@ -25,6 +31,7 @@ pub(super) async fn list(
     let rows = sqlx::query_as(select_sql!(
         @from "FROM recruitments r
  JOIN recruitment_revisions s ON (s.team_id,s.revision)=(r.team_id,r.current_revision)
+ JOIN team_modules tm ON tm.code=s.category AND tm.enabled
  CROSS JOIN LATERAL (SELECT * FROM team_catalogue t WHERE t.id=r.team_id LIMIT 1) c
  WHERE r.closed_at IS NULL AND r.removed_at IS NULL AND c.state='open'
  AND ($2::text IS NULL OR s.category=$2)
@@ -73,9 +80,11 @@ pub(super) async fn detail(
     Ok(data(team))
 }
 async fn revision(tx: &mut Tx, id: Uuid, n: i32, uid: i64, v: &Recruitment) -> Result<()> {
-    let inserted=sqlx::query("INSERT INTO recruitment_revisions(team_id,revision,editor_id,title,category,skills,tasks,schedule,deadline,capacity_snapshot)
- SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE $9>clock_timestamp()")
+    let inserted=sqlx::query("INSERT INTO recruitment_revisions(team_id,revision,editor_id,title,category,skills,tasks,schedule,deadline,capacity_snapshot,ride_origin,ride_destination,ride_mode,ride_cost)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE $9>clock_timestamp()")
  .bind(id).bind(n).bind(uid).bind(v.title.trim()).bind(&v.category).bind(v.skills.trim()).bind(v.tasks.trim()).bind(v.schedule.trim()).bind(v.deadline).bind(v.capacity)
+ .bind(v.ride.as_ref().map(|r| &r.origin)).bind(v.ride.as_ref().map(|r| &r.destination))
+ .bind(v.ride.as_ref().map(|r| r.mode.code())).bind(v.ride.as_ref().and_then(|r|r.cost))
  .execute(&mut **tx).await?;
     if inserted.rows_affected() == 0 {
         return Err(DeadlinePassed);
@@ -87,7 +96,7 @@ async fn revision(tx: &mut Tx, id: Uuid, n: i32, uid: i64, v: &Recruitment) -> R
 pub(super) async fn publish(
     State(s): State<Auth>,
     h: HeaderMap,
-    Json(v): Json<Recruitment>,
+    Json(mut v): Json<Recruitment>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
     crate::governance::may_post(&mut tx, a.user_id()).await?;
@@ -96,7 +105,8 @@ pub(super) async fn publish(
     if !new {
         return Ok(data(id));
     }
-    v.validate()?;
+    v.prepare()?;
+    modules::require_enabled(&mut tx, &v.category).await?;
     sqlx::query("INSERT INTO teams(id,captain_id,capacity) VALUES($1,$2,$3)")
         .bind(id)
         .bind(uid)
@@ -128,7 +138,7 @@ pub(super) async fn edit(
     State(s): State<Auth>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
-    Json(v): Json<Recruitment>,
+    Json(mut v): Json<Recruitment>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
     crate::governance::may_post(&mut tx, a.user_id()).await?;
@@ -136,7 +146,12 @@ pub(super) async fn edit(
     let t = lock(&mut tx, id, uid).await?;
     t.captain(uid)?;
     t.version(v.version.ok_or(ValidationFailed)?)?;
-    v.validate()?;
+    v.prepare()?;
+    modules::require_enabled(&mut tx, &v.category).await?;
+    if t.category != v.category {
+        modules::require_enabled(&mut tx, &t.category).await?;
+    }
+    carpool::check_change(&mut tx, &t, &v).await?;
     if v.capacity < t.member_count {
         return Err(Conflict);
     }
@@ -195,6 +210,7 @@ pub(super) async fn reopen(
     let t = lock(&mut tx, id, a.user_id()).await?;
     t.captain(a.user_id())?;
     t.version(v.version)?;
+    modules::require_enabled(&mut tx, &t.category).await?;
     if t.state != "closed" || t.vacancies <= 0 {
         return Err(Conflict);
     }

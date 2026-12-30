@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
-import { useList, useTeamWrite, reviews, categories, states, type Team } from '@/lib/teams'
+import { useList, useTeamWrite, reviews, states, type Team } from '@/lib/teams'
 import { beijing } from '@/lib/club'
 import { Button } from '@/components/ui/button'
 import TeamLinks from '@/components/teams/TeamLinks.vue'
@@ -44,6 +44,9 @@ async function review(item: Team, action: 'approve' | 'remove') {
       待审核的招募优先显示。与本人有关的内容由其他管理员处理。请勿在理由中填写个人信息。
     </p>
     <div class="my-5 flex flex-wrap gap-2">
+      <Button as-child variant="outline"
+        ><RouterLink to="/admin/team-modules">组队模块管理</RouterLink></Button
+      >
       <Button variant="secondary" aria-pressed="true">招募后审</Button>
       <Button as-child variant="ghost"
         ><RouterLink to="/admin/reports">待处理举报</RouterLink></Button
@@ -64,12 +67,14 @@ async function review(item: Team, action: 'approve' | 'remove') {
         >{{ reviews[item.review] }} · 第 {{ item.revision }} 版 · {{ states[item.state] }}</strong
       >
       <p>
-        {{ categories[item.category] }} · 队长 {{ item.captain }} · {{ item.member_count }} /
-        {{ item.capacity }} 人 · {{ beijing(item.deadline) }} 截止
+        {{ item.module_name }} · 队长 {{ item.captain }} · {{ item.member_count }} /
+        {{ item.capacity }} 人 · {{ beijing(item.deadline) }} {{ item.ride ? '出发' : '截止' }}
       </p>
-      <p>所需技能 · {{ item.skills }}</p>
-      <p class="whitespace-pre-line">任务与分工 · {{ item.tasks }}</p>
-      <p>协作时间 · {{ item.schedule }}</p>
+      <p>{{ item.ride ? '出行方式' : '所需技能' }} · {{ item.skills }}</p>
+      <p class="whitespace-pre-line">
+        {{ item.ride ? '行程备注' : '任务与分工' }} · {{ item.tasks }}
+      </p>
+      <p>{{ item.ride ? '人均费用' : '协作时间' }} · {{ item.schedule }}</p>
       <p v-if="item.removed" class="text-destructive">下架原因 · {{ item.removal_reason }}</p>
 
       <label class="editor-field"

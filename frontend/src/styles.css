@@ -356,3 +356,19 @@ textarea.editor-control {
     font-size: 16px;
   }
 }
+@media (max-width: 639px) {
+  .page-section.compact-group {
+    padding-block: 4px 12px;
+  }
+  .compact-group .editor-box {
+    padding: 14px;
+  }
+  .compact-group .editor-field {
+    gap: 3px;
+    font-size: 14px;
+  }
+  .compact-group .editor-control {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+}

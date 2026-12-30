@@ -12,3 +12,5 @@ set -C
   grep -E '^(SITE_HOST|SMTP_[A-Z]+)=' .env.production.example
 } >.env.production
 mkdir -p deploy/private/{tls,acme,backups}
+# The parent stays 0700; nginx sees the two bind mounts, not their parent.
+chmod 755 deploy/private/{tls,acme}

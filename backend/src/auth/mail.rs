@@ -21,10 +21,20 @@ impl Mailer {
     pub fn smtp(vars: &HashMap<String, String>) -> Result<Self, &'static str> {
         let get = |k: &str| {
             vars.get(k)
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.trim().is_empty())
                 .ok_or("缺少 SMTP 配置")
         };
-        let smtp = AsyncSmtpTransport::<Tokio1Executor>::relay(get("SMTP_HOST")?)
+        let host = get("SMTP_HOST")?.to_ascii_lowercase();
+        if !host.contains('.')
+            || host.ends_with('.')
+            || host.ends_with(".localhost")
+            || host.contains("mailpit")
+            || host.parse::<std::net::IpAddr>().is_ok()
+            || get("SMTP_PASSWORD")?.len() < 12
+        {
+            return Err("请配置正式 SMTP 域名及独立授权码");
+        }
+        let smtp = AsyncSmtpTransport::<Tokio1Executor>::relay(&host)
             .map_err(|_| "SMTP_HOST 无效")?
             .credentials(Credentials::new(
                 get("SMTP_USER")?.clone(),

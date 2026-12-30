@@ -33,6 +33,7 @@ pub struct Settings {
     mail: mail::Mailer,
     secure: bool,
     avatars: bool,
+    proxy: Option<IpAddr>,
 }
 impl Settings {
     pub fn load() -> std::result::Result<Self, &'static str> {
@@ -63,6 +64,21 @@ impl Settings {
             .or(dev.then_some("http://127.0.0.1:5173"))
             .ok_or("缺少 PUBLIC_ORIGIN")?;
         validate_origin(origin, dev)?;
+        if !dev
+            && [bytes, evidence]
+                .iter()
+                .any(|k| k.iter().all(|b| *b == k[0]))
+        {
+            return Err("生产密钥不能使用重复字节");
+        }
+        let proxy = vars
+            .get("TRUSTED_PROXY")
+            .map(|ip| ip.parse::<IpAddr>())
+            .transpose()
+            .map_err(|_| "TRUSTED_PROXY 必须为单个地址")?;
+        if proxy.is_some_and(|ip| ip.is_unspecified() || ip.is_multicast()) {
+            return Err("TRUSTED_PROXY 地址无效");
+        }
         let mail = if dev {
             mail::Mailer::local()?
         } else {
@@ -75,6 +91,7 @@ impl Settings {
             mail,
             secure: origin.starts_with("https://"),
             avatars,
+            proxy,
         })
     }
     /// Local isolated test configuration. The server entry point only uses load().
@@ -86,6 +103,7 @@ impl Settings {
             secure: false,
             evidence: dev_key(&secret),
             avatars: false,
+            proxy: None,
         })
     }
     fn cookie_name(&self) -> &'static str {
@@ -143,6 +161,39 @@ pub(crate) type Auth = Arc<Service>;
 #[derive(Clone, Copy)]
 struct Client(IpAddr);
 
+fn client_ip(
+    peer: IpAddr,
+    proxy: Option<IpAddr>,
+    headers: &axum::http::HeaderMap,
+) -> Result<IpAddr> {
+    if Some(peer) != proxy {
+        return Ok(peer);
+    }
+    let mut values = headers.get_all("x-real-ip").iter();
+    let ip = values
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse().ok());
+    ip.filter(|_| values.next().is_none())
+        .ok_or(ApiError::Forbidden)
+}
+
+#[test]
+fn only_pin_accepts_one_address() {
+    let peer = IpAddr::from([10, 0, 0, 2]);
+    let client = IpAddr::from([192, 0, 2, 1]);
+    let mut h = axum::http::HeaderMap::new();
+    assert!(client_ip(peer, Some(peer), &h).is_err());
+    h.insert(
+        "x-real-ip",
+        axum::http::HeaderValue::from_static("192.0.2.1"),
+    );
+    assert_eq!(client_ip(peer, None, &h).ok(), Some(peer));
+    assert_eq!(client_ip(peer, Some(peer), &h).ok(), Some(client));
+    h.append("x-real-ip", axum::http::HeaderValue::from_static("::1"));
+    assert!(client_ip(peer, Some(peer), &h).is_err());
+}
+
 async fn boundary(State(auth): State<Auth>, mut req: Request, next: Next) -> Result<Response> {
     if matches!(
         *req.method(),
@@ -160,6 +211,7 @@ async fn boundary(State(auth): State<Auth>, mut req: Request, next: Next) -> Res
             .get::<ConnectInfo<SocketAddr>>()
             .map(|a| a.0.ip())
             .ok_or(ApiError::Forbidden)?;
+        let ip = client_ip(ip, auth.settings.proxy, req.headers())?;
         req.extensions_mut().insert(Client(ip));
     }
     Ok(next.run(req).await)

@@ -33,9 +33,21 @@ async fn run() -> Result<(), &'static str> {
     let mut args = env::args().skip(1);
     let command = args.next();
     if args.next().is_some() {
-        return Err("仅支持 serve、migrate、rotate-evidence 或 openapi");
+        return Err("仅支持 serve、health、migrate、rotate-evidence 或 openapi");
     }
     match command.as_deref() {
+        Some("health") => {
+            let address = Config::load()?.bind;
+            let url = format!("http://127.0.0.1:{}/api/v1/health/ready", address.port());
+            reqwest::Client::new()
+                .get(url)
+                .timeout(Duration::from_secs(4))
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+                .map_err(|_| "API 未就绪")?;
+            return Ok(());
+        }
         Some("openapi") => {
             println!(
                 "{}",
@@ -57,7 +69,7 @@ async fn run() -> Result<(), &'static str> {
             return Ok(());
         }
         Some("serve") | None => {}
-        _ => return Err("仅支持 serve、migrate、rotate-evidence 或 openapi"),
+        _ => return Err("仅支持 serve、health、migrate、rotate-evidence 或 openapi"),
     }
     let config = Config::load()?;
     let settings = campus_api::auth::Settings::load()?;

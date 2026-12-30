@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
-import { audit, login, register } from './accounts'
+import { audit, login, member, register } from './accounts'
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } })
 
-async function swipe(page: Page, direction: 'left' | 'right') {
-  const box = (await page.locator('.swipe-rail').boundingBox())!
+async function swipe(page: Page, direction: 'left' | 'right', rail = page.locator('.swipe-rail')) {
+  const box = (await rail.boundingBox())!
   const session = await page.context().newCDPSession(page)
   try {
     for (let n = 0; n <= 10; n++) {
@@ -145,4 +145,108 @@ test('手机发起招募保留草稿并把焦点移回首个无效字段', async
   await expect(page.getByRole('heading', { name: '发布预览' })).toBeFocused()
   await page.getByRole('button', { name: '继续编辑' }).click()
   await expect(page.getByLabel('所需技能')).toHaveValue('版式设计')
+})
+
+test('小屏队伍管理首屏和横滑后的审批按钮避开固定底栏', async ({ page, browser }) => {
+  test.setTimeout(120000)
+  page.on('dialog', (dialog) => dialog.accept())
+  const captain = await member(page, '项目队长')
+  const team = await captain('/teams', {
+    title: '移动开发小组',
+    category: 'project',
+    capacity: 3,
+    skills: '前端',
+    tasks: '页面设计',
+    schedule: '周六',
+    deadline: new Date(Date.now() + 86400000).toISOString(),
+  })
+  for (const nickname of ['小林', '小李']) {
+    const peer = await browser.newPage()
+    const apply = await member(peer, nickname)
+    await apply('/teams/' + team + '/applications', {
+      intro: '大一同学',
+      skills: '前端',
+      reason: '一起学习',
+    })
+    await peer.close()
+  }
+  const rail = page.getByRole('group', { name: '待审批申请', exact: true })
+  const card = rail.locator('article:not([inert])')
+  const approve = card.getByRole('button', { name: '通过申请' })
+  const reject = card.getByRole('button', { name: '拒绝申请' })
+  const active = card.locator('strong')
+  const checkButtons = async () => {
+    await expect(card).toBeInViewport({ ratio: 0.99 })
+    await expect(approve).toHaveCount(1)
+    await expect(reject).toHaveCount(1)
+    await expect
+      .poll(() =>
+        rail.evaluate((el) => {
+          const top = document
+            .querySelector('nav[aria-label="主导航"]')!
+            .getBoundingClientRect().top
+          return [...el.querySelectorAll('article:not([inert]) button')].map((button) => {
+            const box = button.getBoundingClientRect()
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+            return { visible: box.top >= 0 && box.bottom < top, hit: button.contains(hit) }
+          })
+        }),
+      )
+      .toEqual([
+        { visible: true, hit: true },
+        { visible: true, hit: true },
+      ])
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  }
+
+  for (const [width, height] of [
+    [375, 812],
+    [320, 640],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    for (const delay of [0, 1100]) {
+      await test.step(width + 'px · 加载延迟 ' + delay + 'ms', async () => {
+        let delayed = false
+        if (delay)
+          await page.route(
+            '**/teams/*/applications?*',
+            async (route) => {
+              const response = await route.fetch()
+              await page.waitForTimeout(delay)
+              delayed = true
+              await route.fulfill({ response })
+            },
+            { times: 1 },
+          )
+        await page.goto('/teams/' + team)
+        await page.getByRole('button', { name: '队伍管理' }).tap()
+        await expect(active).toBeVisible()
+        expect(delayed).toBe(delay > 0)
+        const first = await active.innerText()
+        await page.waitForTimeout(900)
+        await checkButtons()
+        await swipe(page, 'left', rail)
+        await expect(active).not.toHaveText(first)
+        await checkButtons()
+        await rail.focus()
+        await page.keyboard.press('Tab')
+        await expect(approve).toBeFocused()
+        await page.keyboard.press('Tab')
+        await expect(reject).toBeFocused()
+        await checkButtons()
+      })
+    }
+  }
+  const rejected = await active.innerText()
+  await reject.tap()
+  await expect(rail.getByRole('article')).toHaveCount(1)
+  const accepted = await active.innerText()
+  expect(accepted).not.toBe(rejected)
+  await checkButtons()
+  await approve.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('暂无待审批申请。')).toBeVisible()
+  await expect(page.locator('.roster')).toContainText('已加入 2 / 3 人')
+  await expect(page.locator('.roster')).toContainText(accepted)
+  await expect(page.locator('.roster')).not.toContainText(rejected)
 })

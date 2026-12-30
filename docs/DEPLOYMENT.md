@@ -1,4 +1,4 @@
-# 计算机协会 · 0.11.0 首次部署
+# 计算机协会 · 0.12.0 首次部署
 
 **这是操作手册，不是上线通知。** 以下公网、证书、邮箱与生产命令仅供负责人批准后执行。若只想试用，直接看[隔离演练](OPERATIONS.md)，不要购买服务器或填写真实密钥。发布后参阅[日常运维](OPERATIONS.md)、[备份恢复](BACKUP.md)、[回滚](ROLLBACK.md)和[一期验收](ACCEPTANCE.md)。
 
@@ -36,7 +36,7 @@ git log -1 --oneline
 bash deploy/build.sh
 git archive --format=zip -o ../campus.zip HEAD
 docker pull postgres:17-alpine
-docker save ca-api:0.11.0 ca-web:0.11.0 postgres:17-alpine | gzip >../campus-images.tar.gz
+docker save ca-api:0.12.0 ca-web:0.12.0 postgres:17-alpine | gzip >../campus-images.tar.gz
 cd ..
 sha256sum campus.zip campus-images.tar.gz >SHA256SUMS
 read -rp '运维账号@服务器地址: ' target
@@ -90,7 +90,7 @@ curl -fsS "https://$host/api/v1/health/ready"
 curl -fsS "https://$host/api/v1/version"
 ```
 
-脚本使用独立项目 campus-live 和持久卷，先等 PostgreSQL 17，再创建 ca_owner 与 ca_app。前者单次运行 SQLx 0001–0008；后者无 DDL、只读账本、审计仅可读和追加。迁移失败即停止，按[回滚手册](ROLLBACK.md)排查。不要直接 `docker compose up`，那是开发配置。验收应见三服务 healthy、308、ok 与 0.11.0。TLS 证书私钥由 root 和容器 GID 101 读取；若开启用户命名空间映射需另核对 GID。
+脚本使用独立项目 campus-live 和持久卷，先等 PostgreSQL 17，再创建 ca_owner 与 ca_app。前者单次运行 SQLx 0001–0010；后者无 DDL、只读账本、审计仅可读和追加。迁移失败即停止，按[回滚手册](ROLLBACK.md)排查。不要直接 `docker compose up`，那是开发配置。验收应见三服务 healthy、308、ok 与 0.12.0。TLS 证书私钥由 root 和容器 GID 101 读取；若开启用户命名空间映射需另核对 GID。
 
 ```bash
 cd /opt/campus
@@ -145,7 +145,7 @@ bash deploy/first-admin.sh
 
 ## 版本升级、报名与导出
 
-0.11.0、0.10.0 与 0.9.0 均使用迁移 0008。更新前后端后检查旧案件已回填，后台必须先领取再结案。禁止缓存证据响应和受限队列。保留 /tools、/tools/new、/tools/:id、/messages/:id、/activities/:id、/teams/:id、/me/*、/admin/* 的 SPA 路由回退。禁止代理缓存工具详情和 /api/v1/tools/{id}/visit 的 303 响应。原样转发核验后的 Location，下架或换链后复测旧版本返回 404 且无 Location。组队详情带访问者本人状态，禁止代理缓存。禁止代理缓存 CSV、账号及回执。关闭导出响应的代理磁盘缓冲，核对客户端 120 秒下载超时。按 501、1 万条合成报名测试并发读取、下载中断与清理，记录进程内存、池等待、磁盘增长和首页延迟。应用单次导出 100 行一批，全实例只允许一路，其他请求返回 429。浏览器会持有完整文件。上线前落实备份保留期限，隔离恢复后先清理过期报名再开放访问。
+0.12.0 需要迁移至 0010，核对运行角色对 team_modules 的读写权限，验证组队分类和拼车。旧版 0.11.0 止于 0008。更新前后端后检查旧案件已回填，后台必须先领取再结案。禁止缓存证据响应和受限队列。保留 /tools、/tools/new、/tools/:id、/messages/:id、/activities/:id、/teams/:id、/me/*、/admin/* 的 SPA 路由回退。禁止代理缓存工具详情和 /api/v1/tools/{id}/visit 的 303 响应。原样转发核验后的 Location，下架或换链后复测旧版本返回 404 且无 Location。组队详情带访问者本人状态，禁止代理缓存。禁止代理缓存 CSV、账号及回执。关闭导出响应的代理磁盘缓冲，核对客户端 120 秒下载超时。按 501、1 万条合成报名测试并发读取、下载中断与清理，记录进程内存、池等待、磁盘增长和首页延迟。应用单次导出 100 行一批，全实例只允许一路，其他请求返回 429。浏览器会持有完整文件。上线前落实备份保留期限，隔离恢复后先清理过期报名再开放访问。
 
 ## 证据密钥轮换
 

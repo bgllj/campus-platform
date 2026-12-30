@@ -1,8 +1,8 @@
 # PostgreSQL 实体关系与状态
 
-## 阶段 9 已应用迁移
+## 0.12.0 迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 28 张应用表和 team_catalogue、case_overview 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 29 张应用表和 team_catalogue、case_overview 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
@@ -14,6 +14,13 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | [0006](../backend/migrations/0006_chat.up.sql) | 公告版本、房间和成员期间组合外键、消息序列、去重键、到期索引、独立案件证据。 | [回退脚本](../backend/migrations/0006_chat.down.sql) 遇到消息、案件、已使用的序号、公告版本变更或禁言记录会拒绝回退。 |
 | [0007](../backend/migrations/0007_tools.up.sql) | 工具投稿、条目、决定记录、失效反馈及其索引。 | [回退脚本](../backend/migrations/0007_tools.down.sql)锁定四表，任一有数据时拒绝执行。 |
 | [0008](../backend/migrations/0008_governance.up.sql) | case_files、sanctions、can_handle 与 case_overview。旧举报按原编号回填，不复制消息密文。 | [回退脚本](../backend/migrations/0008_governance.down.sql)发现新增类型、经办记录或处罚即拒绝。 |
+| [0009](../backend/migrations/0009_carpool.up.sql) | 招募修订新增起点、终点、出行方式、人均预估费用及出发索引。普通修订四字段为空。 | [回退](../backend/migrations/0009_carpool.down.sql)检查历次修订，存在拼车即拒绝。 |
+| [0010](../backend/migrations/0010_team_modules.up.sql) | recruitment_revisions.category 外键引用 team_modules.code。四个内置代码，名称忽略大小写唯一，版本递增。 | [回退](../backend/migrations/0010_team_modules.down.sql)在有新增或修改分类时拒绝。 |
+
+### 分类与拼车状态
+
+- 发布锁定启用分类。修改已有队伍先锁队伍，再共享锁定目标分类。管理端独占锁定分类行并校验版本，配置和审计同事务提交。停用仅暂停招募活动，保留待审申请、成员、群聊及审核状态。期间申请可撤回、拒绝或自然过期。重新启用后仍受原招募状态限制。
+- 行程时间复用 deadline，方向按起终点分别匹配。批准后成员加一，余座减一，退出反向变化。出发即截止，停止申请及通过审批。已有待审或其他在队成员时禁止改路线、时间、费用或方式。过期后不能通过编辑复活。
 
 ### 反馈与处罚关系
 
@@ -59,7 +66,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 
 就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析 20 张应用表及组队视图。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
 
-## V0.5 业务逻辑设计
+## V0.6 业务逻辑设计
 
 下列业务实体按阶段落地。账号与审计使用 bigint，队伍和成员期间等使用 UUID，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。时间戳及版本字段以对应迁移为准。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
 

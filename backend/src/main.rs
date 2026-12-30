@@ -38,14 +38,22 @@ async fn run() -> Result<(), &'static str> {
     match command.as_deref() {
         Some("health") => {
             let address = Config::load()?.bind;
-            let url = format!("http://127.0.0.1:{}/api/v1/health/ready", address.port());
-            reqwest::Client::new()
-                .get(url)
-                .timeout(Duration::from_secs(4))
-                .send()
-                .await
-                .and_then(|r| r.error_for_status())
-                .map_err(|_| "API 未就绪")?;
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let probe = async {
+                let mut socket =
+                    tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, address.port()))
+                        .await?;
+                socket.write_all(b"GET /api/v1/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await?;
+                let mut status = [0; 13];
+                socket.read_exact(&mut status).await?;
+                Ok::<_, std::io::Error>(&status == b"HTTP/1.1 200 ")
+            };
+            if !matches!(
+                tokio::time::timeout(Duration::from_secs(4), probe).await,
+                Ok(Ok(true))
+            ) {
+                return Err("API 未就绪");
+            }
             return Ok(());
         }
         Some("openapi") => {

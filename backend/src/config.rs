@@ -98,10 +98,15 @@ impl Config {
         if !development {
             let url = reqwest::Url::parse(get("DATABASE_URL").unwrap_or_default())
                 .map_err(|_| "DATABASE_URL 无效")?;
-            if matches!(database.get_username(), "" | "postgres" | "campus")
+            if matches!(database.get_username(), "" | "postgres")
                 || url
                     .password()
                     .is_none_or(|p| p.len() < 24 || p.bytes().all(|b| b == p.as_bytes()[0]))
+                || (database.get_username() == "campus"
+                    && !database.get_database().is_some_and(|name| {
+                        name.starts_with("ca_bench_")
+                            && matches!(database.get_host(), "127.0.0.1" | "localhost")
+                    }))
                 || url.query().is_some()
                 || url.fragment().is_some()
                 || matches!(database.get_database(), Some("postgres" | "campus_dev"))

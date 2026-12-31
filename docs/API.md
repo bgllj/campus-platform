@@ -2,7 +2,7 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 0.12.0 系统接口
+## 0.13.0 系统接口
 
 当前契约共 77 条路径和 88 个操作。招募与工具检索均拒绝含空字符的关键词，返回 422。
 
@@ -10,9 +10,9 @@
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.12.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.13.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
-| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移、29 张应用表和两个视图则返回 503。 |
+| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移、30 张应用表和两个视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
 
 只有 ready 访问数据库。请求编号在失败响应体与响应头中一致。就绪失败示例为
@@ -129,17 +129,24 @@ GET /teams?category=carpool 可组合 origin、destination、day（北京时间 
 
 ## 阶段 8 工具分享
 
-下表路径均加 /api/v1。列表支持 page 和 page_size（默认 12，最多 50）。写入均须登录、同源 Origin 和 X-CSRF-Token。首次投稿和新建反馈还要求 Idempotency-Key，同键重试必须保持请求体一致。管理操作须 admin 角色并执行回避检查。
+下表路径均加 /api/v1。除模块列表外，列表支持 page 和 page_size（默认 12，最多 50）。写入均须登录、同源 Origin 和 X-CSRF-Token。首次投稿和新建反馈还要求 Idempotency-Key，同键重试必须保持请求体一致。管理操作须 admin 角色并执行回避检查。
 
 | 路径与操作 | 约束 |
 |---|---|
-| GET /tools | 仅上架项。category 可取 development、contest、collaboration。q 最长 64 字，按名称、用途、标签做不区分大小写的字面子串查询。featured=true 只看推荐。按推荐位、核验时间倒序、编号排列。 |
+| GET /tool-modules | 无需登录，按 position、创建编号返回启用模块。含 code、name、description、position、enabled、version。 |
+| GET /admin/tool-modules | 含已停用项及每项的 tool_count，包含已下架工具。 |
+| POST /admin/tool-modules | 必须携带 Idempotency-Key。name 1–12 字，不能为“全部”，description 最多 100 字，position 0–9999，enabled 布尔值。返回稳定代码。 |
+| PUT /admin/tool-modules/{code} | 提交上述字段及 version。重名或版本冲突返回 409。 |
+| DELETE /admin/tool-modules/{code}?version=N | 仅删除空分类。409 TOOL_MODULE_IN_USE 表示存在关联工具。 |
+| GET /tools | 仅启用模块中的上架项。category 使用 GET /tool-modules 返回的 code。卡片和详情含 module_name，详情另含 module_enabled。q 最长 64 字，按名称、用途、标签做不区分大小写的字面子串查询。featured=true 只看推荐。按推荐位、核验时间倒序、编号排列。 |
 | GET /tools/{id}、GET /tools/{id}/visit?version=N | 详情含当前版本、核验日期、指南和网址。外跳要求版本仍匹配，返回 303 和核验原址。隐藏项或过时跳转返回 404，不提供 Location。 |
 | POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | name、url、experience。本人查看进度。只允许退回后携带当前 version 修订重提。 |
 | GET /admin/tool-submissions、POST /admin/tool-submissions/{id}/reviews | 待审及查重。提交 version、reason 与 action，取 return 或 approve。仅批准须附 publication，原址须与本轮投稿一致。 |
 | GET /admin/tools、PUT /admin/tools/{id} | 管理可经办的条目。提交 version、reason，action=save 须带 publication，更新或恢复上架。action=unlist 下架并释放推荐位。 |
 | POST /tools/{id}/feedback、GET /me/tool-feedback | 提交所见 version 和 problem，最多 300 字。本人列表返回编号、名称、时间和结果。 |
 | GET /admin/tool-feedback、POST /admin/tool-feedback/{id}/resolution | 比对反馈时和当前地址。传当前条目 version 和 outcome（1–300 字）。action=resolve 结案，unlist 仅在反馈与条目版本一致时下架并结案。 |
+
+publication.category 必须引用当前启用的模块。不存在返回 422，已停用返回 409 TOOL_MODULE_DISABLED。停用模块下的工具详情与跳转返回 404。
 
 publication 含 name（60 字内）、url（HTTPS，最多 1200 字节）、summary（100 字内）、category、tags（1–6 个，每个至多 20 字，忽略大小写去重）、scenario（300 字内）、steps（600 字内）、fee（40 字内）、requires_login、featured_rank（空或 1–3）和 verified=true。
 

@@ -161,6 +161,7 @@ async fn publish(
     original: Option<&str>,
 ) -> Result<Uuid> {
     let (url, key) = p.validate()?;
+    modules::require_enabled(tx, &p.category).await?;
     if original.is_some_and(|expected| expected != url) {
         return Err(ValidationFailed);
     }
@@ -216,6 +217,7 @@ pub(super) async fn review_tool(
 }
 #[derive(sqlx::FromRow)]
 pub(super) struct LockedTool {
+    pub category: String,
     pub submission_id: Uuid,
     pub version: i64,
     pub listed: bool,

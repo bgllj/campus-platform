@@ -13,8 +13,12 @@ import {
   Network,
   Layers3,
 } from '@lucide/vue'
-import type { ToolCategory } from '@/lib/tools'
-const props = defineProps<{ category: ToolCategory; name: string }>()
+const icons: Record<string, typeof Terminal> = {
+  development: Terminal,
+  contest: Trophy,
+  collaboration: PenTool,
+}
+const props = defineProps<{ category: string; name: string }>()
 const icon = computed(() => {
   const s = props.name.toLowerCase()
   if (s.includes('json')) return Braces
@@ -24,9 +28,7 @@ const icon = computed(() => {
   if (/图表|流程图|diagram|mermaid/.test(s)) return Network
   if (/文档|markdown|文稿/.test(s)) return FileText
   if (/笔记|wiki|教程/.test(s)) return BookOpen
-  return (
-    { development: Terminal, contest: Trophy, collaboration: PenTool }[props.category] ?? Layers3
-  )
+  return icons[props.category] ?? Layers3
 })
 </script>
 <template>

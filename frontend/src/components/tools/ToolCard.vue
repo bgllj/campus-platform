@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, Star } from '@lucide/vue'
 import ToolIcon from './ToolIcon.vue'
-import { toolCategories, type Card } from '@/lib/tools'
+import type { Card } from '@/lib/tools'
 defineProps<{ item: Card; preview?: boolean }>()
 </script>
 <template>
@@ -11,7 +11,7 @@ defineProps<{ item: Card; preview?: boolean }>()
         <ToolIcon :name="item.name" :category="item.category" />
         <div class="min-w-0 grow">
           <p class="flex items-center gap-2 text-[13px] text-muted">
-            {{ toolCategories[item.category] }}
+            <span class="min-w-0 wrap-anywhere">{{ item.module_name }}</span>
             <span
               v-if="item.featured_rank && !preview"
               class="inline-flex items-center gap-1 text-action"

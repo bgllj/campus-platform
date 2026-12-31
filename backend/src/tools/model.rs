@@ -93,7 +93,9 @@ pub(super) fn address(raw: &str) -> Result<(String, String)> {
     Ok((original, url.into()))
 }
 pub(super) fn category(s: &str) -> bool {
-    matches!(s, "development" | "contest" | "collaboration")
+    (1..=36).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 fn text(s: &str, max: usize) -> Result<()> {
     // HTTP and HTTPS are common protocol names in a developer catalogue.
@@ -187,6 +189,7 @@ pub(super) struct ToolCard {
     id: Uuid,
     name: String,
     category: String,
+    module_name: String,
     summary: String,
     tags: Vec<String>,
     fee: String,
@@ -199,6 +202,7 @@ pub(super) struct ToolDetail {
     name: String,
     url: String,
     category: String,
+    module_name: String,
     summary: String,
     tags: Vec<String>,
     fee: String,
@@ -207,6 +211,7 @@ pub(super) struct ToolDetail {
     requires_login: bool,
     featured_rank: Option<i32>,
     listed: bool,
+    module_enabled: bool,
     version: i64,
     #[serde(with = "time::serde::rfc3339")]
     checked_at: OffsetDateTime,

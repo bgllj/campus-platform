@@ -6,7 +6,7 @@ import ToolIcon from '@/components/tools/ToolIcon.vue'
 import { useAccount } from '@/lib/account'
 import { useResource, beijing } from '@/lib/club'
 import { useWrite } from '@/lib/collection'
-import { domain, toolCategories, type Tool } from '@/lib/tools'
+import { domain, type Tool } from '@/lib/tools'
 import { Button } from '@/components/ui/button'
 import SwipeDeck from '@/components/SwipeDeck.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
@@ -62,7 +62,7 @@ onUnmounted(() => document.removeEventListener('visibilitychange', refresh))
       <header class="flex items-center gap-4 my-2 sm:my-8">
         <ToolIcon :name="tool.name" :category="tool.category" />
         <div class="min-w-0">
-          <span class="text-action text-sm font-medium">{{ toolCategories[tool.category] }}</span>
+          <span class="text-action text-sm font-medium">{{ tool.module_name }}</span>
           <h1 class="text-2xl sm:text-4xl mt-1">{{ tool.name }}</h1>
         </div>
       </header>

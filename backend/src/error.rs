@@ -23,6 +23,8 @@ pub enum ApiError {
     RateLimited,
     ModuleDisabled,
     DuplicateModule,
+    ToolModuleDisabled,
+    ToolModuleInUse,
     RideLocked,
     TeamFull,
     AlreadyMember,
@@ -59,6 +61,11 @@ impl ApiError {
             Self::InvalidToolUrl => (S::UNPROCESSABLE_ENTITY, "请填写公开的 HTTPS 工具原址"),
             Self::FeedbackPending => (S::CONFLICT, "该版本已有待处理反馈"),
             Self::ModuleDisabled => (S::CONFLICT, "该组队分类已停用"),
+            Self::ToolModuleDisabled => (S::CONFLICT, "该工具模块已停用，请选择其他模块"),
+            Self::ToolModuleInUse => (
+                S::CONFLICT,
+                "该模块仍有关联工具，请先移至其他模块或停用此模块",
+            ),
             Self::DuplicateModule => (S::CONFLICT, "该分类名称已存在"),
             Self::RideLocked => (
                 S::CONFLICT,

@@ -1,14 +1,11 @@
 import { safeLink } from './club'
-export const toolCategories = {
-  development: '开发调试',
-  contest: '竞赛学习',
-  collaboration: '文档协作',
-} as const
-export type ToolCategory = keyof typeof toolCategories
+import type { CatalogueModule } from './collection'
+export type ToolModule = CatalogueModule
 export type Card = {
   id: string
   name: string
-  category: ToolCategory
+  category: string
+  module_name: string
   summary: string
   fee: string
   requires_login: boolean
@@ -16,6 +13,7 @@ export type Card = {
   featured_rank: number | null
 }
 export type Tool = Card & {
+  module_enabled: boolean
   url: string
   scenario: string
   steps: string
@@ -73,9 +71,14 @@ export function splitTags(raw: string) {
     .map((x) => x.trim())
     .filter(Boolean)
 }
-export function toolQuery(q: string, category: string, page: number) {
+export function toolQuery(
+  q: string,
+  category: string,
+  page: number,
+  modules: ReadonlyArray<Pick<ToolModule, 'code'>>,
+) {
   const params = new URLSearchParams({ page: String(page), page_size: '9' })
   if (q.trim()) params.set('q', q.trim())
-  if (Object.hasOwn(toolCategories, category)) params.set('category', category)
+  if (modules.some((m) => m.code === category)) params.set('category', category)
   return ('/api/v1/tools?' + params) as `/api/v1/${string}`
 }

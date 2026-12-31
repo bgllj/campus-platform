@@ -1,11 +1,21 @@
 import { ref, shallowRef, watch, onUnmounted } from 'vue'
 import { readData, explain, ApiFailure } from './api'
 import { useAccount } from './account'
+export type CatalogueModule = {
+  code: string
+  name: string
+  description: string
+  enabled: boolean
+  position: number
+  version: number
+}
 type ApiPath = `/api/v1/${string}`
 type Page<T> = { data: T[]; meta: { has_more: boolean; as_of: string } }
 export function operationError(e: unknown) {
   const messages: Record<string, string> = {
     MODULE_DISABLED: '这个组队模块已停用，暂时不能招募或加入。已有成员仍可使用群聊。',
+    TOOL_MODULE_DISABLED: '这个工具模块已停用。请刷新分类并选择其他模块。',
+    TOOL_MODULE_IN_USE: '仍有工具关联此模块，请先移至其他分类，或直接停用模块。',
     DUPLICATE_MODULE: '已有同名模块，请换个名称。',
     RIDE_LOCKED: '已有待审批申请或同行成员，不能更改路线、时间、出行方式和费用。',
     ACCOUNT_MUTED: '账号禁言中，请在“我的举报”查看期限或申请复核。',

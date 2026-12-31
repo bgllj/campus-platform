@@ -9,6 +9,7 @@ pub mod db;
 pub mod error;
 mod evidence_store;
 mod governance;
+mod module_settings;
 pub use evidence_store::rotate_evidence;
 mod teams;
 pub mod telemetry;

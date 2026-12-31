@@ -115,6 +115,7 @@ function refresh() {
               </p>
             </template>
             <p v-else class="mt-3">
+              {{ item.module_name }} · {{ !item.module_enabled ? '模块已停用 · ' : '' }}
               {{ item.listed ? '已上架' : '已下架'
               }}{{ item.featured_rank ? ' · 首页第 ' + item.featured_rank + ' 位' : '' }} ·
               {{ item.fee }}

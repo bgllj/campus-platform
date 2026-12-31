@@ -15,6 +15,7 @@ pub(super) async fn report_tool(
         if !tool.listed {
             return Err(NotFound);
         }
+        modules::require_enabled(&mut tx, &tool.category).await?;
         if tool.version != input.version {
             return Err(StaleVersion);
         }

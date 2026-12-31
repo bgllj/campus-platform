@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>计算机协会 · 运维面板</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#17223a;--soft:#53627b;--edge:#dde4ef;--ac:#244de0;--pale:#edf2ff;--bg:#f4f7fc}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0}
+button,summary{cursor:pointer}
+button{background:#fff;border:1px solid #cad4e5;min-height:43px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:14px;font-weight:600;padding:8px 16px}
+button:hover{color:var(--ac);border-color:#859cea}
+button.main{color:white;background:var(--ac);border-color:var(--ac)}
+button.main:hover{background:#153bbf}
+button.subtle{background:transparent;border:none;color:var(--ac);padding-inline:8px}
+:focus-visible{outline:3px solid #4677f1;outline-offset:3px}
+header{background:white;border-bottom:1px solid var(--edge)}
+.frame{width:min(1064px,calc(100% - 64px));margin-inline:auto}
+.bar,.row,.actions,.title,.cap{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar,.title,.cap{justify-content:space-between}
+.bar{min-height:80px;padding-block:14px}
+.mark{display:flex;align-items:center;gap:11px;font-size:18px;letter-spacing:-.02em;font-weight:720}
+.mark b{font-weight:500;color:var(--soft);font-size:15px;padding-left:14px;border-left:1px solid var(--edge)}
+.mark svg{width:35px;height:35px;color:var(--ac)}
+.tag{display:inline-flex;align-items:center;border-radius:99px;padding:3px 10px;font:600 12px/1.65 system-ui;background:#eef2f7;color:#455873;gap:6px;flex:none}
+.tag:before{content:'';width:6px;height:6px;background:currentColor;border-radius:50%}
+.tag.fine{background:#e5f8f0;color:#006448}
+.tag.warn{background:#fff3d8;color:#865007}
+.tag.bad{background:#ffebe5;color:#a43420}
+.actions{gap:8px}
+.title{margin:36px 0 22px}
+h1,h2,h3,p{margin:0}
+h1{font-size:32px;line-height:1.4;letter-spacing:-1px}
+h2{font-size:21px;line-height:1.4}
+h3{font-size:16px}
+p{color:var(--soft)}
+.title p{font-size:14px;margin-top:5px}
+.panel{background:white;border-radius:18px;border:1px solid var(--edge);padding:24px;min-width:0}
+.callout{display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px solid #c7d7fa;background:linear-gradient(106deg,#e5eeff,#f3f6ff);padding:19px 23px;border-radius:17px;margin-bottom:18px}
+.callout strong{display:block;font-size:17px;margin-bottom:2px}
+.callout p,.hint,.intro{font-size:14px}
+.callout button{flex-shrink:0}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:25px}
+.card{display:block;width:100%;text-align:left;padding:17px;background:white;border:1px solid var(--edge);border-radius:16px}
+.card .cap{gap:5px}
+.symbol{display:grid;place-items:center;background:var(--pale);color:var(--ac);width:36px;height:36px;border-radius:11px}
+svg{height:19px;width:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none}
+.card b{display:block;font-size:17px;margin:15px 0 3px}
+.card small{display:block;font-size:13px;color:var(--soft);font-weight:400;overflow-wrap:anywhere}
+nav{display:flex;overflow:auto;gap:6px;border-bottom:1px solid #dae2ee;margin-bottom:16px;scrollbar-width:thin}
+nav button{white-space:nowrap;position:relative;border:0;background:none;border-radius:0;padding:11px 17px;color:var(--soft);font-size:15px}
+nav [aria-pressed=true]{color:var(--ac)}
+nav [aria-pressed=true]:after{content:'';position:absolute;background:var(--ac);height:3px;left:12px;right:12px;bottom:0;border-radius:4px}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);gap:16px;align-items:start}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-block:19px}
+label{display:block;color:#293750;font-size:14px;font-weight:600;min-width:0}
+select,input,textarea{appearance:auto;background:white;margin:5px 0 0;display:block;border:1px solid #8594ae;padding:10px 11px;border-radius:10px;width:100%;min-height:44px;font-weight:400;font-size:15px}
+input::placeholder{color:#63718a}
+textarea{resize:vertical;font-size:14px;line-height:1.7}
+.intro{margin-top:5px}
+.hint{border-top:1px solid var(--edge);padding:14px 0 0}
+.steps{padding:0;margin:15px 0 0;list-style:none;counter-reset:step}
+.steps li{display:flex;gap:11px;margin-top:12px;font-size:14px;color:#40516b;align-items:start}
+.steps li:before{counter-increment:step;content:counter(step);font-size:12px;color:var(--ac);font-weight:650;background:var(--pale);width:24px;height:24px;text-align:center;line-height:24px;flex-shrink:0;border-radius:50%}
+aside .actions{margin-top:17px}
+aside .main{width:100%}
+.note{background:#f4f7fc;color:#455974;border-radius:12px;padding:11px 14px;margin-top:14px;font-size:13px;overflow-wrap:anywhere}
+.note.warn{background:#fff3d8;color:#704305}
+footer{font-size:13px;color:var(--soft);padding:21px 0 35px}
+dialog{border:1px solid var(--edge);border-radius:19px;color:var(--ink);padding:24px;max-width:min(650px,94vw);width:100%;max-height:92dvh}
+dialog::backdrop{background:#0d1d3f75}
+dialog p{margin-block:8px}
+dialog textarea{background:#f7f9fc;max-height:46vh;margin-bottom:14px;white-space:pre-wrap}
+#msg{color:#8c321f}
+#toast:not(:empty){position:fixed;left:50%;bottom:32px;transform:translateX(-50%);background:#132445;color:white;border-radius:12px;padding:12px 18px;width:max-content;max-width:90vw;z-index:50}
+[hidden]{display:none!important}
+@media(max-width:870px){.frame{width:calc(100% - 36px)}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.card b{margin-top:6px}.title{margin-top:22px}}
+@media(max-width:570px){
+  .frame{width:calc(100% - 28px)}.bar{gap:6px;min-height:auto}.mark{font-size:17px}.mark svg{width:29px;height:29px}.mark b{font-size:14px}
+  .bar .actions{width:100%;justify-content:space-between;gap:4px}.actions button{padding:7px 10px;font-size:13px}
+  h1{font-size:25px}h2{font-size:19px}.title{margin:14px 0 13px}.title p{margin-top:3px;font-size:13px}
+  .callout{align-items:start;flex-direction:column;gap:9px;margin-bottom:11px;padding:14px}.callout button{width:100%}.callout p{font-size:13px}
+  .cards{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin-bottom:8px;padding:3px 3px 7px}.card{flex:0 0 174px;scroll-snap-align:start;padding:12px}.symbol{width:29px;height:29px;border-radius:9px}.card small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card b{font-size:15px}.card .tag{font-size:11px}.panel,dialog{padding:16px}.fields{gap:10px;grid-template-columns:1fr;margin:13px 0}.title>.tag{display:none}nav button{padding:10px 12px;font-size:14px}select,input,textarea{font-size:16px}
+}
+</style>
+</head>
+<body>
+<header><div class="frame bar">
+<div class="mark"><svg viewBox="0 0 36 36" aria-hidden="true" stroke-width="3"><ellipse cx="18" cy="18" rx="10" ry="16" transform="rotate(40 18 18)"/><ellipse cx="18" cy="18" rx="10" ry="16" transform="rotate(66 18 18)"/></svg>计算机协会<b>运维面板</b></div>
+<div class="actions"><button id="how" class="subtle">使用说明</button><button id="import">导入记录</button><button id="export">导出记录</button></div>
+</div></header>
+<main class="frame">
+<div class="title"><div><h1>站点概览</h1><p>离线工作台 · 仅根据你导入或填写的记录判断，未连接服务器。</p></div><span class="tag" id="clock"></span></div>
+<div class="callout"><div><strong id="lead">先向部署 AI 获取交接记录</strong><p id="desc">复制只读核查要求，拿到 JSON 后点击「导入记录」。请勿粘贴配置文件或密码。</p></div><button class="main" id="ask">获取交接提示词</button></div>
+<div class="cards" id="cards" aria-label="运维摘要"></div>
+<nav aria-label="配置记录" id="nav"></nav>
+<div class="grid" id="work">
+<section class="panel">
+<div class="cap"><h2 id="topic"></h2><span class="tag">手动记录</span></div>
+<p class="intro" id="intro"></p>
+<div class="fields" id="fields"></div>
+<p class="hint" id="hint"></p>
+</section>
+<aside class="panel">
+<h2 id="planTitle">操作清单</h2>
+<ol class="steps" id="steps"></ol>
+<div class="note" id="notice"></div>
+<div class="actions"><button class="main" id="plan">生成变更计划</button></div>
+</aside>
+</div>
+<footer>不联网，不自动保存。请在关闭前导出 JSON 并妥善保管。输入的内容只用于制作核查记录和变更计划，不会下发配置。</footer>
+</main>
+<dialog id="modal" aria-labelledby="dlgTitle">
+<div class="cap"><h2 id="dlgTitle"></h2><button id="close" class="subtle">关闭</button></div>
+<p class="intro" id="explain"></p><input type="file" id="file" aria-label="选择记录文件" accept=".json,application/json" hidden>
+<textarea id="output" aria-label="文本内容" rows="14" spellcheck="false" autocomplete="off"></textarea>
+<p id="msg" role="status"></p>
+<div class="actions"><button class="main" id="confirm"></button><button id="download">保存为文本</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const svg={
+ domain:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 0 0 18M12 3a15 15 0 0 1 0 18"/>',
+ mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>',
+ ssl:'<path d="m12 3 8 3v5c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6"/>',
+ backup:'<ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5V18c0 5 16 5 16 0V5.5M4 12c0 5 16 5 16 0"/>'
+}
+const yes=['已确认','未通过']
+const fields={
+ system:['运行与更新','打开网站页脚「服务状态」查看 API 版本与就绪结果。',[
+ ['mode','当前部署方式',['仓库原版脚本','面板管理','自定义 Compose','直接运行','其他']],
+ ['version','运行版本','version','例如 0.11.0'],
+ ['ready','数据库与迁移就绪',yes],['source','部署来源',['已定位 Git 提交','仅知道版本号','自定义构建']],
+ ['target','拟更新到','version','选填，填写已核定版本'],
+ ['checked','上次核对日期','date']
+ ],'模板版本不能证明线上版本。版本、提交与实际运行镜像应一起核对。','准备更新',
+ ['锁定发布提交，核对 CI、配置差异、数据库迁移和授权变更。','先在隔离环境验证。准备旧镜像、可恢复备份、维护窗口与回退路径。','获得批准再停写、升级和验收。检查旧数据、验证码、登录、组队及群聊后再恢复流量。']],
+ domain:['域名与入口','记录对外站点和实际接收 HTTPS 的服务。',[
+ ['host','正式域名','host','不含 https://'],
+ ['dns','DNS 服务商','name','如 Cloudflare'],
+ ['edge','HTTPS 入口',['仓库 Nginx','独立 Nginx','面板代理','CDN','云负载均衡','其他']],
+ ['https','校外网络 HTTPS 访问',yes],
+ ['newHost','拟更换域名','host','选填']
+ ],'域名变更会影响登录来源、证书、群聊连接和旧活动链接。','核对域名',
+ ['在现有 DNS 平台核对 A、AAAA、CNAME 和 TTL，确认代理链与证书终止点。','切换前预备目标域名的证书及回退记录。核对反向代理和应用允许的来源。','从校外验证 HTTPS、登录、群聊和旧链接，核对无误后再退役旧入口。']],
+ mail:['验证码邮件','只记录邮件服务商和投递结果。不要填写邮箱、授权码或密码。',[
+ ['provider','当前邮件服务商','name','如腾讯企业邮'],
+ ['smtp','SMTP 服务域名','host','如 smtp.example.org'],
+ ['transport','传输方式',['隐式 TLS 465','STARTTLS 587','其他']],
+ ['delivery','真实收件测试',yes],
+ ['deliveryDate','最近投递验证日期','date'],
+ ['newSmtp','拟更换 SMTP 域名','host','选填']
+ ],'仓库版本默认使用隐式 TLS 465。实际运行方式与服务商要求须匹配。','核对发信',
+ ['确认服务商发件许可、授权码状态、出站端口和发件域记录。','凭据只通过当前运维工具的受限配置更新，检查 API 是否已加载最新配置。','经授权向自己的测试账号发一封验证码，核对收件箱、垃圾邮件和找回密码流程。']],
+ ssl:['HTTPS 证书','记录实际公网证书的到期日。日期按本地日历粗略提醒，以证书精确到期时刻为准。',[
+ ['issuer','证书管理工具',['Certbot','面板自动签发','CDN 托管','云证书服务','其他']],
+ ['expiry','公网证书到期日','date'],['covers','证书覆盖当前域名',yes],
+ ['renew','自动续期与重载',yes],['renewTest','最近续期核验日期','date']
+ ],'使用 CDN 时，公网和源站可能各有证书。分别核对有效期、受信任链和续签任务。','核对续签',
+ ['确认对外服务用的是哪张证书，检查主域名与完整证书链。','核对现有签发工具和定时器。避免安装第二套接管同一域名的服务。','经批准后演练续期并验证重载。检查外部浏览器看到的证书是否已更新。']],
+ backup:['备份与恢复','记录上一次真正成功的数据库备份及恢复演练。',[
+ ['method','备份方式',['仓库备份脚本','面板备份','云数据库备份','自定义任务','其他']],
+ ['last','最近成功时间（带时区）','instant','2026-08-20T02:15:00+08:00'],
+ ['daily','每日自动备份',yes],['offsite','已有加密异地副本',yes],['restore','最近隔离恢复日期','date'],['schedule','拟设每日时间（服务器时区）','time']
+ ],'每日备份超过 26 小时未成功需要排查。本机副本与生产机共享故障风险。','核对备份',
+ ['确认备份覆盖当前运行数据库，检查最近任务退出状态、归档大小、校验结果和剩余磁盘。','核对时区、保留策略与独立位置的加密副本。恢复所需密钥另存受控位置。','只在全新隔离库中演练恢复。抽查历史记录和权限，禁止覆盖生产库。']]
+}
+const specs=Object.values(fields).flatMap(v=>v[2])
+const byKey=Object.fromEntries(specs.map(s=>[s[0],s]))
+const empty=()=>Object.fromEntries(specs.map(([key])=>[key,'']))
+let state=empty(),tab='system',dirty=false,timer
+const clock=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric'})
+const names={system:'版本与更新',domain:'域名',mail:'邮件',ssl:'证书',backup:'备份'}
+const proposed=['newHost','newSmtp','schedule','target']
+const utcToday=()=>{const d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())}
+const days=v=>Math.round((Date.parse(v+'T00:00:00Z')-utcToday())/86400000)
+function valid(s,v){
+ const [key,,t]=s
+ if(typeof v!=='string')return false
+ if(!v)return true
+ if(Array.isArray(t))return t.includes(v)
+ if(t==='version')return /^\d{1,4}\.\d{1,4}\.\d{1,4}(-[a-zA-Z0-9.-]{1,20})?$/.test(v)
+ if(t==='host')return v.length<254&&/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(v)
+ if(t==='name')return /^[\p{Script=Han}a-zA-Z0-9 ._-]{1,40}$/u.test(v)&&!/[0-9]{7}|[A-Za-z0-9]{26}/.test(v)
+ if(t==='time')return /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+ if(t==='instant')return /^20\d\d-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d:[0-5]\d(Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/.test(v)&&valid(['lastDate','','date'],v.slice(0,10))&&Date.parse(v)<=Date.now()
+ if(t==='date')return /^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(days(v))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v&&(key==='expiry'||days(v)<=0)
+ return false
+}
+const invalid=()=>specs.find(s=>!valid(s,state[s[0]]))
+const dayText=v=>days(v)<0?'已过期':days(v)===0?'今天到期':'剩余 '+days(v)+' 天'
+function summary(k){
+ const v=state,group=fields[k][2]
+ const no=group.some(([id,,t])=>Array.isArray(t)&&v[id]==='未通过')
+ if(group.some(s=>!valid(s,v[s[0]])))return ['warn','格式待修正','请检查输入']
+ const pending=['','待核实','尚无记录']
+ const fine=['fine','已记录','已核对']
+ const alarm=['bad','需处理','存在未通过项']
+ if(k==='domain')return [...(no?alarm:v.host&&v.dns&&v.edge&&v.https?fine:pending).slice(0,2),v.host||'待填写域名']
+ if(k==='mail')return [...(no?alarm:v.delivery&&v.deliveryDate&&v.provider&&v.transport&&v.smtp?fine:pending).slice(0,2),v.delivery==='已确认'?'投递已确认':v.delivery==='未通过'?'投递未通过':v.provider||'待确认投递']
+ if(k==='ssl'){
+   if(!v.expiry)return no?alarm:pending
+   const d=days(v.expiry)
+   return [no||d<=7?'bad':d<=30?'warn':v.renew&&v.issuer&&v.covers&&v.renewTest?'fine':'',no?'需处理':d<0?'已过期':d<=7?'即将到期':d<=30?'检查续签':v.renew&&v.issuer&&v.covers&&v.renewTest?'已记录':'待核实',dayText(v.expiry)]
+ }
+ if(!v.last)return no?alarm:pending
+ const age=(Date.now()-Date.parse(v.last))/3600000
+ const health=no||age>26?'bad':!v.restore||days(v.restore)<-31?'warn':v.daily&&v.offsite&&v.method?'fine':''
+ return [health,age>26?'超过 26 小时':no?'需处理':health==='warn'?'核对恢复':health?'已记录':'待核实',age<1?'最近 1 小时内':Math.floor(age)+' 小时前备份']
+}
+function risk(k){
+ const s=state
+ if(invalid())return '部分记录格式不正确。请检查「'+invalid()[1]+'」。'
+ if(k==='system'){
+  if(s.ready==='未通过')return '就绪检查未通过。先定位故障，暂停发布。'
+  if(s.target&&s.version===s.target)return '版本号相同。先核对提交和镜像摘要，避免误把同名镜像当成新版本。'
+  if(s.version==='0.11.0'&&s.target==='0.12.0')return '需迁移 0009 和 0010，并同步 deploy/grants.sql。旧版无法直接读取新版迁移账本。'
+  if(!s.mode||!s.version||!s.source)return '先核实实际运行版本、来源与部署方式。仅有仓库版本时不应执行升级。'
+  if(s.mode!=='仓库原版脚本')return '采用现有部署方式，先核对定制改动和持久化卷。不要直接套用仓库脚本。'
+  return '原版 update.sh 依赖预先导入的镜像和相应部署文件。脚本会本地备份，仍需单独验证恢复。'
+ }
+ if(k==='domain')return s.newHost?'拟切换至 '+s.newHost+'。先确认域名归属和证书，保留旧入口的回退方案。':'建议用原 DNS 与反向代理控制台。不要在生产机上重复安装面板。'
+ if(k==='mail')return s.transport&&s.transport!=='隐式 TLS 465'?'实际传输方式与仓库默认设置不同，请核对当前服务支持的协议。':'如果收不到验证码，检查网络、发信授权、限频与垃圾箱。请勿将授权码交给聊天工具。'
+ if(k==='ssl')return s.expiry?dayText(s.expiry)+'。'+(days(s.expiry)<=7?'优先检查证书与续期任务，暂缓其他改动。':'检查自动续期任务，还要核对续期后证书是否实际加载。'):'到期日不明，请查看浏览器证书详情。'
+ return summary('backup')[0]==='bad'?'请先处理备份问题并验证恢复能力，暂缓数据库变更。':'建议每日一次，本地保留 14 天，异地加密保留 30 天。按数据量和可承受的数据丢失时间调整。'
+}
+function refresh(){
+ $('clock').textContent=clock.format(new Date())
+ let alert=[]
+ for(const key of Object.keys(svg)){
+   const [level,title,detail]=summary(key)
+   const node=$('c-'+key)
+   node.querySelector('small').textContent=detail
+   const pill=node.querySelector('.tag')
+   pill.textContent=title;pill.className='tag '+level
+   if(level==='bad'||level==='warn')alert.push(names[key]+' · '+title)
+ }
+ if(state.ready==='未通过')alert.unshift('服务未就绪')
+ $('lead').textContent=alert.length?'优先检查 '+alert.join('、'):!state.version?'先向部署 AI 获取交接记录':'当前记录 · API '+state.version
+ $('desc').textContent=!state.version?'复制只读核查要求，拿到 JSON 后点击「导入记录」。请勿粘贴配置文件或密码。':(state.checked?'核对日期 '+state.checked:'未记录核对日期')+' · '+(state.mode||'部署方式待核实')+' · 状态基于已有记录，必要时重新核实。'
+ $('notice').textContent=risk(tab)
+ $('notice').className='note'+(alert.length||invalid()?' warn':'')
+}
+function choose(key,move=false){
+ tab=key
+ for(const el of $('nav').children)el.setAttribute('aria-pressed',String(el.dataset.tab===key))
+ const [title,intro,ss,hint,next,steps]=fields[key]
+ $('topic').textContent=title;$('intro').textContent=intro;$('hint').textContent=hint
+ $('planTitle').textContent=next;$('steps').replaceChildren();$('fields').replaceChildren()
+ for(const t of steps){const li=document.createElement('li');li.textContent=t;$('steps').append(li)}
+ for(const s of ss){
+   const [id,name,type,placeholder]=s, options=Array.isArray(type)
+   const label=document.createElement('label')
+   label.textContent=name
+   const input=document.createElement(options?'select':'input')
+   input.id='v-'+id;input.autocomplete='off'
+   if(options){input.add(new Option('待核实',''));for(const option of type)input.add(new Option(option,option))}
+   else{input.type=['time','date'].includes(type)?type:'text';input.maxLength=type==='host'?253:40;input.placeholder=placeholder||'';input.spellcheck=false}
+   input.value=state[id]
+   input.oninput=()=>{
+     state[id]=input.value.trim()
+     dirty=true;input.setAttribute('aria-invalid',String(!valid(s,state[id])));refresh()
+   }
+   label.append(input);$('fields').append(label)
+ }
+ refresh()
+ if(move){
+   const el=$('nav').querySelector('[aria-pressed=true]')
+   el.scrollIntoView({block:'nearest',inline:'nearest'})
+   if(innerWidth<760)$('nav').scrollIntoView({block:'start'})
+ }
+}
+for(const [key,name] of Object.entries(names)){
+ const b=document.createElement('button')
+ b.textContent=name;b.dataset.tab=key;b.onclick=()=>choose(key,true);$('nav').append(b)
+ if(key==='system')continue
+ const card=document.createElement('button')
+ card.id='c-'+key;card.className='card'
+ card.innerHTML='<span class="cap"><span class="symbol"><svg viewBox="0 0 24 24" aria-hidden="true">'+svg[key]+'</svg></span><span class="tag"></span></span><b>'+fields[key][0]+'</b><small></small>'
+ card.onclick=()=>choose(key,true);$('cards').append(card)
+}
+function notify(msg){clearTimeout(timer);$('toast').textContent=msg;timer=setTimeout(()=>$('toast').textContent='',3800)}
+function save(content,name,mime='text/plain'){
+ const href=URL.createObjectURL(new Blob([content],{type:mime+';charset=utf-8'}))
+ const a=document.createElement('a');a.download=name;a.href=href;a.click();setTimeout(()=>URL.revokeObjectURL(href),20000)
+}
+function safety(){
+ const bad=invalid()
+ if(!bad)return true
+ const key=Object.keys(fields).find(k=>fields[k][2].includes(bad))
+ choose(key,true);$('v-'+bad[0]).focus();notify('请检查「'+bad[1]+'」格式后重试');return false
+}
+function packet(data){return JSON.stringify({format:'campus-ops-1',data},null,2)}
+function importData(){
+ try{
+   const txt=$('output').value.trim()
+   if(txt.length>12288)throw Error('文件过大')
+   const obj=JSON.parse(txt)
+   if(!obj||Object.keys(obj).length!==2||obj.format!=='campus-ops-1'||!obj.data||typeof obj.data!=='object'||Array.isArray(obj.data))throw Error('不支持的格式，请使用面板导出的 JSON。')
+   const x=empty()
+   for(const [id,v] of Object.entries(obj.data)){
+     if(!Object.hasOwn(byKey,id))throw Error('存在未知字段。请勿导入服务器环境文件或凭据。')
+     if(!valid(byKey[id],v))throw Error('请检查「'+byKey[id][1]+'」格式。')
+     x[id]=v
+   }
+   if(!Object.values(x).some(Boolean))throw Error('未找到任何已核实记录。')
+   if(Object.values(state).some(Boolean)&&!confirm('导入将替换当前页面记录，未导出的修改将丢失。确认继续？'))return
+   state=x;dirty=true;$('modal').close();choose('system');notify('记录已导入。请对照部署报告复核。')
+ }catch(e){$('msg').textContent=e instanceof SyntaxError?'无法解析。请仅粘贴完整 JSON 对象，去掉代码围栏和说明文字。':e.message}
+}
+function show(title,explain,text,edit=false){
+ $('dlgTitle').textContent=title;$('explain').textContent=explain
+ $('output').readOnly=!edit;$('output').value=text;$('file').hidden=!edit;$('file').value='';$('msg').textContent=''
+ $('confirm').textContent=edit?'确认导入':'复制全文';$('download').hidden=edit
+ $('confirm').onclick=edit?importData:async()=>{
+   try{if(!navigator.clipboard)throw Error();await navigator.clipboard.writeText(text);$('msg').textContent='已复制。'}
+   catch{$('output').focus();$('output').select();$('msg').textContent='已选中全文，请手动复制。'}
+ }
+ $('download').onclick=()=>save(text,'计算机协会-'+title+'.txt')
+ $('modal').showModal()
+}
+$('close').onclick=()=>$('modal').close()
+$('modal').onclose=()=>{$('output').value='';$('file').value=''}
+$('file').onchange=async()=>{
+ const f=$('file').files[0]
+ if(!f)return
+ if(f.size>12288||!f.name.toLowerCase().endsWith('.json')){$('msg').textContent='仅接收 12 KB 以内的 JSON 记录。';$('output').value='';return}
+ try{$('output').value=await f.text();$('msg').textContent='请确认文件不含秘密后再导入。'}catch{$('msg').textContent='无法读取此文件。'}
+}
+$('import').onclick=()=>show('导入交接记录','选择本机 JSON 文件或粘贴原部署 AI 输出的 JSON。禁止导入配置文件或任何凭据。','',true)
+$('export').onclick=()=>{
+ if(!safety())return
+ if(!Object.values(state).some(Boolean)){notify('请先填写或导入记录。');return}
+ save(packet(state),'计算机协会-运维记录.json','application/json');dirty=false;notify('已请求下载，请确认记录保存成功。')
+}
+const handover="请依据你原来的部署记录和已有授权，只做计算机协会网站的只读交接检查。没有访问权限就标记“待核实”。不要安装软件、修改配置、重启、更新、发邮件、申请证书、备份或恢复数据库。\n\n请用普通人能看懂的中文逐项输出已确认的事实、判断依据和待办，敏感信息一律省略。\n1. 运行环境：系统类型、项目路径、部署方式、服务名。若用 Compose，注明项目名、生产配置文件路径、Compose 文件路径和数据库持久卷名。说明是否改过仓库原版脚本。\n2. 线上版本：/api/v1/version 结果、/api/v1/health/ready 是否正常、前后端的实际镜像标签与可核实的 Git 提交、数据库迁移编号。分别说明，不知道的不要猜。\n3. 域名：正式主域名、DNS 服务商、是否走 CDN、真正接收 80/443 的服务、反向代理管理位置。不要给服务器 IP 或控制台登录链接。\n4. 证书：公网证书覆盖的域名、到期日、续签工具、定时任务与续签后加载方式，是否有续期成功记录。\n5. 邮件：SMTP 服务商、端口与加密方式、配置由哪一处管理、最近一次成功投递时间。不得输出发件账号、邮箱、验证码或授权码。\n6. 备份：数据库实际备份方式、保存目录、时区与计划、最近一次成功时间、保留天数、异地副本、最近隔离恢复验证结果。区分任务已配置和执行成功。\n7. 更新：当前由谁构建和交付，服务器是否能直接使用仓库 deploy/update.sh，如何暂停写入，最近一个可回退版本及其数据库兼容条件。列出最短的更新和恢复步骤，暂不执行。\n\n禁止输出原始日志、完整环境文件、docker inspect 完整内容、展开的 Compose 配置、凭据、用户数据或私钥。只返回脱敏报告。"
+$('ask').onclick=()=>{
+ const keys=specs.filter(s=>!proposed.includes(s[0]))
+ const rules=keys.map(([id,name,type])=>id+' / '+name+' / '+(Array.isArray(type)?type.join('、'):{date:'YYYY-MM-DD',instant:'YYYY-MM-DDTHH:mm:ss+08:00，按实际时区偏移填写',host:'小写域名，无协议、路径、端口和账号',name:'仅服务商名称',version:'纯版本号，例如 0.11.0'}[type])).join('\n')
+ show('只读交接提示词','发给原部署 AI。最后只复制它返回的 JSON 部分，回到面板导入。',handover+'\n\n在脱敏说明之后，追加一份供离线面板导入的 JSON。使用下方结构，不增加字段。未知项填空字符串，选择项必须完全匹配，不能凭配置存在就说已成功。仅将已核实的事实填入 JSON。禁止填写秘密或拟议值。\n'+rules+'\n'+packet(Object.fromEntries(keys.map(([k])=>[k,'']))))
+}
+$('plan').onclick=()=>{
+ if(!safety())return
+ const items=tab==='system'?specs:[...fields.system[2].filter(([id])=>!proposed.includes(id)),...fields[tab][2]]
+ const details=items.filter(([id])=>state[id]).map(([id,name])=>name+' · '+state[id])
+ const msg=['请只制定计算机协会网站的「'+fields[tab][0]+'」操作计划，不执行线上操作。','以下是人工交接记录，拟议值尚未获批准。请独立核对并指出缺失或矛盾的信息。',...details,risk(tab),...(tab==='system'?['先确认最新成功备份、异地副本与隔离恢复结果，未核实前暂停发布。',...(state.version==='0.11.0'&&state.target==='0.12.0'?['核实迁移 0009 和 0010，检查 deploy/grants.sql 中 team_modules 授权。旧程序不能直接使用新迁移账本。']:[])]:[]),'',...fields[tab][5].map((v,i)=>i+1+'. '+v),'','保留现有站点、反向代理、数据库持久卷、密钥与回退路径。只提供与实际架构匹配的步骤、预计影响、可验收的成功条件、失败停止条件和回退方案。不得输出密码、授权码、证书私钥、配置原文或用户信息。单独获批前不得安装、签发、发信、备份、重启或发布。']
+ if(tab==='system')msg.push('核对目标版本的 Git 提交、镜像摘要、部署文件、权限和迁移账本。更新脚本依赖预先导入的版本镜像和对应部署文件。仅在确认是仓库原版部署时使用它。不得在生产机重新初始化环境、删除卷或强制降级。')
+ show(names[tab]+'核对与变更计划','可交给部署 AI 制定方案。请先核对记录，不会执行任何更改。',msg.join('\n'))
+}
+$('how').onclick=()=>show('使用说明','这是一份离线记录工具。只填写站点运维信息。','1. 网站底部的服务状态可查看 API 版本和数据库就绪结果。\n2. 点击「获取交接提示词」，发给部署 AI。把返回的 JSON 对象导入，或逐项手动填写。\n3. 打开卡片，核对域名、邮件、证书、备份。证书剩余 30 天和 7 天分级提醒，最近备份超过 26 小时提醒。仅在本页打开时计算，不发送后台通知。\n4. 拟更新版本、拟更换域名和备份时间都是计划值。点「生成变更计划」可复制给部署 AI，不会直接操作服务器。\n5. 关闭前导出记录。导出文件内包含站点和基础设施信息，只用于内部交接，禁止填入密钥。下次请导入记录，再核对最新实际状态。')
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true}})
+choose('system')
+setInterval(refresh,60000)
+</script></body></html>

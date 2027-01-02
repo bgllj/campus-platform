@@ -92,7 +92,7 @@ const { rows, more, problem, load, loading } = useList<Team>(
         <Button
           :variant="!category ? 'secondary' : 'ghost'"
           size="sm"
-          class="rounded-full px-3"
+          class="rounded-full px-3 transition-none"
           :aria-pressed="!category"
           @click="filter('')"
           >全部</Button
@@ -112,7 +112,7 @@ const { rows, more, problem, load, loading } = useList<Team>(
             :variant="category === m.code ? 'secondary' : 'ghost'"
             :aria-pressed="category === m.code"
             size="sm"
-            class="rounded-full px-3"
+            class="rounded-full px-3 transition-none"
             @click="filter(m.code)"
             >{{ m.name }}</Button
           >

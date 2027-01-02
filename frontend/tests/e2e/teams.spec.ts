@@ -34,6 +34,8 @@ test('队长发布、手机申请与讨论、审批、通知、退队恢复和�
   await member.goto('/teams')
   await member.getByLabel('搜索队伍').fill('qt')
   await apply('项目开发').click()
+  await expect(apply('项目开发')).toHaveAttribute('aria-pressed', 'true')
+  await expect(apply('全部')).toHaveAttribute('aria-pressed', 'false')
   await expect(member.getByText(title)).toBeVisible()
   await audit(member)
   await member.getByText(title).click()

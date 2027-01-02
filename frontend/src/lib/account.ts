@@ -69,6 +69,7 @@ const destinations = new Set([
   '/me/tool-submissions',
   '/me/tool-feedback',
   '/admin/tools',
+  '/admin/tool-modules',
   '/me',
   '/messages',
   '/notifications',

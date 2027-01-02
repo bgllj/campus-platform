@@ -1,8 +1,8 @@
 # PostgreSQL 实体关系与状态
 
-## 0.12.0 迁移
+## 0.13.0 迁移
 
-SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 29 张应用表和 team_catalogue、case_overview 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
+SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 30 张应用表和 team_catalogue、case_overview 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
 | 迁移 | 结构与约束 | 回退边界 |
 |---|---|---|
@@ -16,6 +16,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | [0008](../backend/migrations/0008_governance.up.sql) | case_files、sanctions、can_handle 与 case_overview。旧举报按原编号回填，不复制消息密文。 | [回退脚本](../backend/migrations/0008_governance.down.sql)发现新增类型、经办记录或处罚即拒绝。 |
 | [0009](../backend/migrations/0009_carpool.up.sql) | 招募修订新增起点、终点、出行方式、人均预估费用及出发索引。普通修订四字段为空。 | [回退](../backend/migrations/0009_carpool.down.sql)检查历次修订，存在拼车即拒绝。 |
 | [0010](../backend/migrations/0010_team_modules.up.sql) | recruitment_revisions.category 外键引用 team_modules.code。四个内置代码，名称忽略大小写唯一，版本递增。 | [回退](../backend/migrations/0010_team_modules.down.sql)在有新增或修改分类时拒绝。 |
+| [0011](../backend/migrations/0011_tool_modules.up.sql) | tools.category 外键引用 tool_modules.code，保留三个初始代码、链接版本及上架状态。名称忽略大小写唯一。 | [回退](../backend/migrations/0011_tool_modules.down.sql)要求仍为三项初始配置，拒绝丢弃自定义设置。 |
 
 ### 分类与拼车状态
 
@@ -29,6 +30,8 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 - 处罚跟随案件，不允许客户端指定目标账号。生效时按账号锁串行校验。账号禁言自动到期，封禁人工解除。撤销保留操作人、理由和时间。证据访问审计绑定案件内部编号、版本、操作者和用途码。消息正文只在 chat_reports 的 evidence 中单条加密留存。
 
 ### 工具关系与生命周期
+
+- 每款工具属于一个模块。公开条件是 tools.listed 和 tool_modules.enabled 同时成立。审核收录、维护保存及新反馈共享锁定目标模块，管理操作独占锁定模块并比对版本。删除由外键拦截在用模块，包含下架记录。启停、名称和排序只改变模块版本。
 
 - 每个用户可有多份 tool_submissions。同一用户、同一 url_key 只能有一份 pending。退回后可带版本修订重提，审核锁定投稿、校验版本与回避关系。approved 与创建 tools、记录决定和审计同事务提交。
 - 每份投稿最多对应一个 tools 条目，条目有独立版本。全表唯一 url_key 保留下架地址。可空且唯一的 featured_rank 取 1–3，下架同事务清空推荐位。收录冲突回滚，另一份投稿仍待处理。

@@ -2,6 +2,7 @@
 mod catalogue;
 mod feedback;
 mod model;
+mod modules;
 mod review;
 use crate::{
     access::Admin,
@@ -44,6 +45,15 @@ async fn reviewer(s: &Auth, h: &HeaderMap) -> Result<i64> {
 }
 pub(crate) fn routes() -> Router<Auth> {
     Router::new()
+        .route("/api/v1/tool-modules", get(modules::active))
+        .route(
+            "/api/v1/admin/tool-modules",
+            get(modules::all).post(modules::create),
+        )
+        .route(
+            "/api/v1/admin/tool-modules/{code}",
+            put(modules::update).delete(modules::remove),
+        )
         .route("/api/v1/tools", get(catalogue::list_tools))
         .route("/api/v1/tools/{id}", get(catalogue::tool_detail))
         .route("/api/v1/tools/{id}/visit", get(catalogue::visit_tool))
@@ -71,6 +81,11 @@ pub(crate) fn routes() -> Router<Auth> {
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        modules::active,
+        modules::all,
+        modules::create,
+        modules::update,
+        modules::remove,
         catalogue::list_tools,
         catalogue::tool_detail,
         catalogue::visit_tool,

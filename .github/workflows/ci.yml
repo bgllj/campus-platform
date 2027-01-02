@@ -74,7 +74,7 @@ jobs:
       - name: Isolated TLS, migrations, readiness and restore
         run: |
           bash deploy/smoke.sh
-          docker run --rm ca-api:0.12.0 openapi | diff - docs/openapi.json
+          docker run --rm ca-api:0.13.0 openapi | diff - docs/openapi.json
           bash deploy/drill.sh
       - name: Stop local stack
         if: always() && hashFiles('.env.production') != ''

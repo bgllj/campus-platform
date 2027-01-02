@@ -2,7 +2,15 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ExternalLink } from '@lucide/vue'
 import { useWrite } from '@/lib/collection'
-import { toolCategories, publicUrl, domain, splitTags, type Proposal, type Tool } from '@/lib/tools'
+import { useResource } from '@/lib/club'
+import {
+  type ToolModule,
+  publicUrl,
+  domain,
+  splitTags,
+  type Proposal,
+  type Tool,
+} from '@/lib/tools'
 import { Button } from '@/components/ui/button'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
 const props = defineProps<{ item: Proposal | Tool }>()
@@ -13,10 +21,15 @@ const reason = ref(''),
   tags = ref(current?.tags.join('，') ?? ''),
   positive = ref(true)
 const { save, problem, busy } = useWrite()
+const {
+  data: modules,
+  error: moduleError,
+  load: reloadModules,
+} = useResource<ToolModule[]>('/api/v1/tool-modules')
 const publication = reactive({
   name: item.name,
   url: item.url,
-  category: current?.category ?? 'development',
+  category: current?.category ?? '',
   summary: current?.summary ?? '',
   scenario: current?.scenario ?? '',
   steps: current?.steps ?? '',
@@ -25,6 +38,15 @@ const publication = reactive({
   featured_rank: current?.featured_rank ?? null,
   verified: false,
 })
+watch(modules, (options) => {
+  if (!options) return
+  if (publication.category && !options.some((m) => m.code === publication.category)) {
+    publication.category = ''
+    return
+  }
+  if (!current && !publication.category) publication.category = options[0]?.code ?? ''
+})
+const chosenModule = computed(() => modules.value?.find((m) => m.code === publication.category))
 const validUrl = computed(() => publicUrl(publication.url))
 watch(
   () => [publication.url, publication.requires_login, publication.fee],
@@ -41,6 +63,10 @@ async function submit() {
   }
   const values = splitTags(tags.value)
   if (positive.value) {
+    if (!chosenModule.value || moduleError.value) {
+      problem.value = '请先选择已启用的工具模块。'
+      return
+    }
     if (!validUrl.value) {
       problem.value = '请使用公开的 HTTPS 原址。'
       return
@@ -137,12 +163,39 @@ function choose(action: boolean) {
           >工具名称<input required maxlength="60" v-model="publication.name" class="editor-control"
         /></label>
         <label class="editor-field"
-          >分类<select v-model="publication.category" class="editor-control">
-            <option v-for="(label, key) in toolCategories" :key="key" :value="key">
-              {{ label }}
+          >分类<select
+            required
+            v-model="publication.category"
+            class="editor-control"
+            :disabled="!modules?.length || !!moduleError"
+          >
+            <option value="" disabled>
+              {{
+                moduleError
+                  ? '分类加载失败'
+                  : !modules
+                    ? '正在加载分类…'
+                    : modules.length
+                      ? '请选择启用的模块'
+                      : '暂无启用模块'
+              }}
+            </option>
+            <option v-for="m in modules" :key="m.code" :value="m.code">
+              {{ m.name }}
             </option>
           </select></label
         >
+      </div>
+      <div class="text-sm text-muted flex flex-wrap gap-x-3 items-center">
+        <span v-if="moduleError" role="alert">{{ moduleError }}</span>
+        <span v-else-if="modules && !modules.length"
+          >请先在工具模块管理中添加或启用模块。仍可退回投稿或下架工具。</span
+        >
+        <span v-else-if="modules && current && !chosenModule"
+          >原模块「{{ current.module_name }}」不可用，请重新选择。</span
+        >
+        <span v-else-if="chosenModule?.description">{{ chosenModule.description }}</span>
+        <button type="button" class="min-h-11 text-action" @click="reloadModules">刷新分类</button>
       </div>
       <label class="editor-field"
         >一句话用途<input
@@ -219,7 +272,7 @@ function choose(action: boolean) {
     <Button
       type="submit"
       :variant="positive ? 'default' : 'destructive'"
-      :disabled="busy || (positive && !publication.verified)"
+      :disabled="busy || (positive && (!publication.verified || !chosenModule || !!moduleError))"
       >{{ positive ? label : negative }}</Button
     >
   </form>

@@ -1,12 +1,5 @@
 export { useList, useWrite as useTeamWrite, operationError as teamError } from './collection'
-export type TeamModule = {
-  code: string
-  name: string
-  description: string
-  enabled: boolean
-  position: number
-  version: number
-}
+export type { CatalogueModule as TeamModule } from './collection'
 export const modes = { taxi: '一起打车', car: '有车同行' }
 export type Ride = {
   mode: keyof typeof modes

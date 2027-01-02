@@ -1,6 +1,6 @@
 # 计算机协会协作约定
 
-始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.6 为准。对外名称统一为“计算机协会”。阶段 11 后新增的 0.12.0 组队扩展等待负责人验收，禁止自动上线或开始二期。
+始终用简体中文。开工先查 Git 状态，阅读 PRD.md、docs/REVIEW.md、docs/PROGRESS.md 和 docs/DECISIONS.md。Q1–Q8 已确认，以 V0.6 为准。对外名称统一为“计算机协会”。阶段 11 后的 0.12.0 组队扩展和 0.13.0 工具模块管理等待负责人验收，禁止自动上线或开始二期。
 
 - 生产候选见 deploy/、docs/DEPLOYMENT.md 与 docs/OPERATIONS.md。根 Compose 只开发，生产用独立项目、受限账号与卷。修改发布链须验证镜像、脚本、迁移、探针及新库恢复；绝不提交 deploy/private、环境文件或数据。
 
@@ -11,6 +11,7 @@
 - 招募先公开后审，重要修改原编号复审。工具先审后发布。缺额按总容量和有效成员计算。申请批准、成员和通知原子提交。停招不解散。一个队伍一个房间，撤权覆盖所有连接、历史和推送。管理员按案件访问最小证据。
 - 组队分类与拼车见迁移 0009、0010 及 teams 下的 modules.rs、carpool.rs。分类代码固定，启停和排序须鉴权、版本校验与审计。停用不撤销成员或群聊权限。拼车出发即截止，每人一座。申请核对修订，已约定行程不可随意更改。
 - 阶段 6 的组队逻辑见 backend/src/teams、迁移 0005 与 frontend/src/components/teams。变更单队数据先锁队伍再复核状态。使用成员期间 UUID 操作名册，禁止复用已结束的期间。房间、入队边界、通知已落库。阶段 7 的群聊逻辑见 backend/src/chat、迁移 0006 和 frontend/src/lib/chat.ts。消息落库后仅广播编号，内容投递逐帧复核当前成员期间及会话，历史及引用不跨期间。举报仅冻结单条证据，生产设置独立 CHAT_EVIDENCE_KEY。改协议同步 docs/WEBSOCKET.md 及多端实库回归。
+- 工具模块管理见迁移 0011、module_settings.rs、tools/modules.rs 和 ModuleAdmin.vue。组队与工具各自存储，分类从 API 读取。停用屏蔽目录、首页、详情与外跳，保留上架决定和推荐位。删除须校验版本和所有工具关联。改动共享模块管理逻辑时回归两种分类和权限。
 - 阶段 8 工具见 backend/src/tools、迁移 0007、frontend/src/components/tools 和 frontend/tests/e2e/tools.spec.ts。投稿与公开条目分离，管理员必须人工核验且不得自审。规范地址只用于查重，跳转按条目编号和版本再查上架状态。失效反馈冻结所见版本，禁止用旧反馈下架新版本。修改时同步测试首页、搜索、详情和旧跳转。
 - 治理位于 backend/src/governance、迁移 0008 和 frontend/src/components/governance。举报来源与案件同事务写入，队列与写操作共用 can_handle 回避规则。只有当前经办人可传用途查阅单条消息，禁止日志或前端持久化证据。账号级禁言在持有用户共享锁后检查，封禁与会话撤销同事务，提交后通知所有连接。新发言入口复用 may_post。证据密钥仅停服轮换。
 - 单仓库模块化单体。frontend 用 Vue 3 script setup、严格 TypeScript、Vite、Router、Pinia、Tailwind CSS 和 shadcn-vue。backend 用 Rust、Axum、Tokio、SQLx、Serde、tracing、utoipa。PostgreSQL 和 SQLx Migrations 管理数据。单实例 Axum WebSocket，无 Redis、消息队列。部署与 CI 分离。

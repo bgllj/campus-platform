@@ -28,11 +28,11 @@ pub(super) async fn list_tools(
     {
         return Err(ValidationFailed);
     }
-    let rows=sqlx::query_as("SELECT id,name,category,summary,tags,fee,requires_login,featured_rank
-        FROM tools WHERE listed AND ($1::text IS NULL OR category=$1) AND (NOT $2 OR featured_rank IS NOT NULL)
-        AND (strpos(lower(name),lower($3))>0 OR strpos(lower(summary),lower($3))>0
+    let rows=sqlx::query_as("SELECT t.id,t.name,t.category,m.name AS module_name,t.summary,t.tags,t.fee,t.requires_login,t.featured_rank
+        FROM tools t JOIN tool_modules m ON m.code=t.category WHERE t.listed AND m.enabled AND ($1::text IS NULL OR category=$1) AND (NOT $2 OR featured_rank IS NOT NULL)
+        AND (strpos(lower(t.name),lower($3))>0 OR strpos(lower(summary),lower($3))>0
             OR EXISTS (SELECT FROM unnest(tags) tag WHERE strpos(lower(tag),lower($3))>0))
-        ORDER BY featured_rank NULLS LAST,checked_at DESC,id OFFSET $4 LIMIT $5")
+        ORDER BY featured_rank NULLS LAST,checked_at DESC,t.id OFFSET $4 LIMIT $5")
         .bind(q.category).bind(q.featured.unwrap_or(false)).bind(term.trim()).bind(offset).bind(limit).fetch_all(&s.pool).await?;
     Ok(pg.page(rows))
 }
@@ -42,7 +42,7 @@ pub(super) async fn tool_detail(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Data<ToolDetail>>> {
     Ok(data(
-        sqlx::query_as("SELECT * FROM tools WHERE id=$1 AND listed")
+        sqlx::query_as("SELECT t.*,m.name AS module_name,m.enabled AS module_enabled FROM tools t JOIN tool_modules m ON m.code=t.category WHERE t.id=$1 AND t.listed AND m.enabled")
             .bind(id)
             .fetch_optional(&s.pool)
             .await?
@@ -62,7 +62,7 @@ pub(super) async fn visit_tool(
     Query(q): Query<Visit>,
 ) -> Result<Redirect> {
     let url: String =
-        sqlx::query_scalar("SELECT url FROM tools WHERE id=$1 AND listed AND version=$2")
+        sqlx::query_scalar("SELECT t.url FROM tools t JOIN tool_modules m ON m.code=t.category WHERE t.id=$1 AND t.listed AND m.enabled AND t.version=$2")
             .bind(id)
             .bind(q.version)
             .fetch_optional(&s.pool)
@@ -78,7 +78,7 @@ pub(super) async fn managed_tools(
 ) -> Result<Json<Page<ToolDetail>>> {
     let uid = reviewer(&s, &h).await?;
     let (offset, limit) = pg.bounds()?;
-    let rows=sqlx::query_as("SELECT t.* FROM tools t JOIN tool_submissions p ON p.id=t.submission_id
+    let rows=sqlx::query_as("SELECT t.*,m.name AS module_name,m.enabled AS module_enabled FROM tools t JOIN tool_submissions p ON p.id=t.submission_id JOIN tool_modules m ON m.code=t.category
         WHERE p.author_id<>$1 ORDER BY t.listed DESC,t.featured_rank NULLS LAST,t.checked_at DESC,t.id OFFSET $2 LIMIT $3")
         .bind(uid).bind(offset).bind(limit).fetch_all(&s.pool).await?;
     Ok(pg.page(rows))

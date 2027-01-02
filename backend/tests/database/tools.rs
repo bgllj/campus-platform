@@ -284,3 +284,240 @@ async fn failed_audit_rolls_back_publication(pool: PgPool) -> TestResult {
     tx.rollback().await?;
     Ok(())
 }
+
+const MODULES: &str = "/admin/tool-modules";
+fn settings(name: &str, enabled: bool, version: Option<i64>) -> Value {
+    json!({"name":name,"description":"图片排版与配色","position":2,"enabled":enabled,"version":version})
+}
+
+#[sqlx::test]
+async fn tool_modules_are_admin_only_versioned_and_audited(pool: PgPool) -> TestResult {
+    let [a, _, _, admin] = setup(&pool).await?;
+    let body = settings("设计", true, None);
+    assert_eq!(a.send("GET", MODULES, Value::Null).await?.status, 403);
+    assert_eq!(a.keyed(MODULES, body.clone(), Uuid::new_v4()).await?.0, 403);
+    assert_eq!(
+        request_as(&admin.app, "POST", MODULES, body.clone(), &admin.cookie, "")
+            .await?
+            .status,
+        403
+    );
+    assert_eq!(
+        admin
+            .keyed(MODULES, settings("全部", true, None), Uuid::new_v4())
+            .await?
+            .0,
+        422
+    );
+    let key = Uuid::new_v4();
+    let (status, item) = admin.keyed(MODULES, body.clone(), key).await?;
+    assert_eq!(status, 200);
+    assert_eq!(admin.keyed(MODULES, body.clone(), key).await?.1, item);
+    assert_eq!(admin.keyed(MODULES, body, Uuid::new_v4()).await?.0, 409);
+    let code = item["data"].as_str().ok_or("module code")?;
+    let path = format!("{MODULES}/{code}");
+    let public = a.get("/tool-modules").await?;
+    assert_eq!(public[0]["code"], code);
+    assert!(public[0].get("tool_count").is_none());
+    assert_eq!(admin.get(MODULES).await?[0]["tool_count"], 0);
+    let update = settings("视觉设计", true, Some(1));
+    assert_eq!(a.send("PUT", &path, update.clone()).await?.status, 403);
+    let (x, y) = tokio::join!(
+        admin.send("PUT", &path, update.clone()),
+        admin.send("PUT", &path, update)
+    );
+    let mut statuses = [x?.status.as_u16(), y?.status.as_u16()];
+    statuses.sort();
+    assert_eq!(statuses, [200, 409]);
+    let remove = format!("{path}?version=2");
+    assert_eq!(a.send("DELETE", &remove, json!({})).await?.status, 403);
+    assert_eq!(
+        admin
+            .send("DELETE", &format!("{path}?version=1"), json!({}))
+            .await?
+            .status,
+        409
+    );
+    admin.ok("DELETE", &remove, json!({})).await?;
+    assert_eq!(
+        admin.get(MODULES).await?.as_array().ok_or("modules")?.len(),
+        3
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM audit_events WHERE resource_type='tool_module'"
+        )
+        .fetch_one(&pool)
+        .await?,
+        3
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn paused_tool_module_hides_all_public_paths_until_restored(pool: PgPool) -> TestResult {
+    let [a, b, _, admin] = setup(&pool).await?;
+    let code = admin.create(MODULES, settings("设计", true, None)).await?;
+    let path_module = format!("{MODULES}/{code}");
+    let review = path(&a.create("/tool-submissions", draft_tool(URL)).await?);
+    let mut approve = decision(URL);
+    approve["publication"]["category"] = json!(Uuid::new_v4());
+    assert_eq!(
+        admin.send("POST", &review, approve.clone()).await?.status,
+        422
+    );
+    approve["publication"]["category"] = json!(code);
+    let id = admin.create(&review, approve).await?;
+    let item = format!("/tools/{id}");
+    let visit = format!("{item}/visit?version=1");
+    let filtered = format!("/tools?category={code}&q=JSON");
+    assert_eq!(b.get(&filtered).await?[0]["module_name"], "设计");
+    assert_eq!(admin.get(MODULES).await?[0]["tool_count"], 1);
+    admin
+        .ok("PUT", &path_module, settings("排版设计", false, Some(1)))
+        .await?;
+    assert!(!b.get("/tool-modules").await?.to_string().contains(&code));
+    for path in [&filtered, "/tools", "/tools?featured=true"] {
+        assert_eq!(b.get(path).await?, json!([]));
+    }
+    for path in [&item, &visit] {
+        assert_eq!(b.send("GET", path, Value::Null).await?.status, 404);
+    }
+    let managed = admin.get("/admin/tools").await?;
+    assert_eq!(managed[0]["listed"], true);
+    assert_eq!(managed[0]["module_enabled"], false);
+    let mut edit = decision(URL);
+    edit["action"] = json!("save");
+    edit["publication"]["category"] = json!(code);
+    let maintenance = format!("/admin/tools/{id}");
+    assert_eq!(
+        admin
+            .send("PUT", &maintenance, edit.clone())
+            .await?
+            .json()?["error"]["code"],
+        "TOOL_MODULE_DISABLED"
+    );
+    let delete = format!("{path_module}?version=2");
+    assert_eq!(
+        admin.send("DELETE", &delete, json!({})).await?.json()?["error"]["code"],
+        "TOOL_MODULE_IN_USE"
+    );
+    admin
+        .ok("PUT", &path_module, settings("排版设计", true, Some(2)))
+        .await?;
+    assert_eq!(b.get(&item).await?["module_name"], "排版设计");
+    assert_eq!(b.send("GET", &visit, Value::Null).await?.status, 303);
+    edit["publication"]["category"] = json!("development");
+    admin.ok("PUT", &maintenance, edit).await?;
+    admin
+        .ok("DELETE", &format!("{path_module}?version=3"), json!({}))
+        .await?;
+    assert_eq!(b.get(&item).await?["module_name"], "开发调试");
+    assert_eq!(b.send("GET", &visit, Value::Null).await?.status, 404);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn tool_module_migration_preserves_legacy_links_and_detects_drift(
+    pool: PgPool,
+) -> TestResult {
+    let [a, b, _, admin] = setup(&pool).await?;
+    let id = approve_tool(&a, &admin).await?;
+    let visit = format!("/tools/{id}/visit?version=1");
+    let mut tx = pool.begin().await?;
+    sqlx::raw_sql(include_str!("../../migrations/0011_tool_modules.down.sql"))
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    assert_eq!(
+        campus_api::db::check_schema(&pool).await,
+        Err(campus_api::db::ReadinessError::Schema)
+    );
+    sqlx::raw_sql(include_str!("../../migrations/0011_tool_modules.up.sql"))
+        .execute(&pool)
+        .await?;
+    assert_eq!(campus_api::db::check_schema(&pool).await, Ok(()));
+    assert_eq!(b.send("GET", &visit, Value::Null).await?.status, 303);
+    admin
+        .ok(
+            "PUT",
+            "/admin/tool-modules/development",
+            settings("开发工具", false, Some(1)),
+        )
+        .await?;
+    let err = sqlx::raw_sql(include_str!("../../migrations/0011_tool_modules.down.sql"))
+        .execute(&pool)
+        .await
+        .err()
+        .ok_or("down must fail")?;
+    assert!(
+        err.to_string()
+            .contains("cannot discard configured tool modules")
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn unlisted_tools_still_protect_their_module_and_empty_catalogue_can_reopen(
+    pool: PgPool,
+) -> TestResult {
+    let [a, b, _, admin] = setup(&pool).await?;
+    let id = approve_tool(&a, &admin).await?;
+    let item = format!("/admin/tools/{id}");
+    admin
+        .ok(
+            "PUT",
+            &item,
+            json!({"action":"unlist","reason":"已有替代","version":1}),
+        )
+        .await?;
+    assert_eq!(
+        admin
+            .send(
+                "DELETE",
+                "/admin/tool-modules/development?version=1",
+                json!({})
+            )
+            .await?
+            .status,
+        409
+    );
+    for code in ["collaboration", "contest"] {
+        admin
+            .ok("DELETE", &format!("{MODULES}/{code}?version=1"), json!({}))
+            .await?;
+    }
+    admin
+        .ok(
+            "PUT",
+            "/admin/tool-modules/development",
+            settings("开发", false, Some(1)),
+        )
+        .await?;
+    assert_eq!(a.get("/tool-modules").await?, json!([]));
+    let url = "https://tools.example.org/design";
+    let review = path(&a.create("/tool-submissions", draft_tool(url)).await?);
+    assert_eq!(
+        admin.send("POST", &review, decision(url)).await?.status,
+        409
+    );
+    let code = admin.create(MODULES, settings("绘图", true, None)).await?;
+    let mut approve = decision(url);
+    approve["publication"]["category"] = json!(code);
+    admin.ok("POST", &review, approve).await?;
+    admin
+        .ok(
+            "PUT",
+            "/admin/tool-modules/development",
+            settings("开发", true, Some(2)),
+        )
+        .await?;
+    assert_eq!(
+        b.send("GET", &format!("/tools/{id}"), Value::Null)
+            .await?
+            .status,
+        404
+    );
+    assert_eq!(b.get("/tools").await?[0]["module_name"], "绘图");
+    Ok(())
+}

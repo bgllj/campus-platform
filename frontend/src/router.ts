@@ -47,7 +47,8 @@ export const router = createRouter({
     {
       path: '/admin/team-modules',
       name: 'team-modules',
-      component: () => import('./pages/TeamModules.vue'),
+      component: () => import('./pages/ModuleAdmin.vue'),
+      props: { kind: 'team' },
       meta: { title: '组队模块管理', member: true, admin: true },
     },
     {
@@ -127,6 +128,13 @@ export const router = createRouter({
       name: 'tool-feedback',
       component: () => import('./pages/ToolInbox.vue'),
       meta: { title: '我的反馈', member: true },
+    },
+    {
+      path: '/admin/tool-modules',
+      name: 'tool-modules',
+      component: () => import('./pages/ModuleAdmin.vue'),
+      props: { kind: 'tool' },
+      meta: { title: '工具模块管理', member: true, admin: true },
     },
     {
       path: '/admin/tools',

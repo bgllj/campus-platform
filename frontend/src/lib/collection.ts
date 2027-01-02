@@ -5,6 +5,9 @@ type ApiPath = `/api/v1/${string}`
 type Page<T> = { data: T[]; meta: { has_more: boolean; as_of: string } }
 export function operationError(e: unknown) {
   const messages: Record<string, string> = {
+    MODULE_DISABLED: '这个组队模块已停用，暂时不能招募或加入。已有成员仍可使用群聊。',
+    DUPLICATE_MODULE: '已有同名模块，请换个名称。',
+    RIDE_LOCKED: '已有待审批申请或同行成员，不能更改路线、时间、出行方式和费用。',
     ACCOUNT_MUTED: '账号禁言中，请在“我的举报”查看期限或申请复核。',
     TEAM_FULL: '名额已满，成员退出后可继续审批。',
     ALREADY_MEMBER: '你已经是正式成员。',

@@ -123,8 +123,8 @@ function older() {
               <span class="badge">{{ decision[item.state] }}</span>
             </div>
             <p>介绍 · {{ item.intro }}</p>
-            <p>技能 · {{ item.skills }}</p>
-            <p>理由 · {{ item.reason }}</p>
+            <p>{{ item.carpool ? '行李' : '技能' }} · {{ item.skills }}</p>
+            <p>{{ item.carpool ? '留言' : '理由' }} · {{ item.reason }}</p>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <time class="text-sm text-muted">{{ beijing(item.created_at) }}</time>
               <Button

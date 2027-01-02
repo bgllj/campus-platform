@@ -1,6 +1,20 @@
 export { useList, useWrite as useTeamWrite, operationError as teamError } from './collection'
-export const categories = { competition: '比赛', project: '项目开发', study: '学习小组' }
-export type Category = keyof typeof categories
+export type TeamModule = {
+  code: string
+  name: string
+  description: string
+  enabled: boolean
+  position: number
+  version: number
+}
+export const modes = { taxi: '一起打车', car: '有车同行' }
+export type Ride = {
+  mode: keyof typeof modes
+  origin: string
+  destination: string
+  cost: number | null
+}
+export type Category = string
 export const states = {
   open: '招募中',
   full: '已满员',
@@ -30,6 +44,9 @@ export type Draft = {
   version?: number
 }
 export type Team = Draft & {
+  ride: Ride | null
+  module_name: string
+  module_enabled: boolean
   id: string
   captain: string
   captain_public: string
@@ -59,6 +76,7 @@ export type Member = {
   muted_until: string | null
 }
 export type Application = {
+  carpool: boolean
   id: string
   team_id: string
   title: string

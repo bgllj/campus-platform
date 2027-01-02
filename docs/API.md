@@ -2,17 +2,17 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 阶段 10 可用的系统接口
+## 0.12.0 系统接口
 
-当前契约共 74 条路径和 84 个操作。阶段 10 沿用阶段 9 的接口和消息结构。招募与工具检索均拒绝含空字符的关键词，返回 422。
+当前契约共 77 条路径和 88 个操作。招募与工具检索均拒绝含空字符的关键词，返回 422。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.10.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.12.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
-| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移及20 张应用表及组队视图则返回 503。 |
+| /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移、29 张应用表和两个视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
 
 只有 ready 访问数据库。请求编号在失败响应体与响应头中一致。就绪失败示例为
@@ -70,7 +70,20 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 
 401 重新登录，403 检查角色或安全校验，404 检查活动可见性。409 涵盖版本冲突、结构锁定、重复、关闭或导出过期，应刷新活动与本人回执。422 需纠正输入，429 等待当前导出完成。故障不自动重放写操作。
 
-## 阶段 6 组队接口约定
+## 组队模块与行程
+
+| 接口（/api/v1） | 权限与约束 |
+|---|---|
+| GET /team-modules | 公开已启用分类，按 position、创建编号排序。每项含 code、name、description、position、enabled、version。 |
+| GET /admin/team-modules | 管理员可见全部分类。 |
+| POST /admin/team-modules | 管理员、CSRF 和 Idempotency-Key。name 1–12 字，不可重复或使用“全部”。description 可为空，最多 100 字。position 为 0–9999 的整数，enabled 为布尔值。返回新分类 UUID 字符串。 |
+| PUT /admin/team-modules/{code} | 管理员、CSRF，提交同上四字段和当前 version。成功返回稳定代码。版本冲突、重名返回 409 STALE_VERSION、DUPLICATE_MODULE。 |
+
+行程沿用 /teams。category 为 carpool 时必须提供 ride（origin、destination 为不同公共地标，各 1–24 字，mode 为 taxi 或 car，cost 为 null 或 0–999 的整数）。capacity 2–7，deadline 为 RFC 3339 出发时间。tasks 为 1–300 字行程备注，页面留空时使用群内确认提示。服务端派生 title、skills、schedule。编辑携带 version。行程锁定返回 409 RIDE_LOCKED。普通招募不得携带行程对象。
+
+GET /teams?category=carpool 可组合 origin、destination、day（北京时间 YYYY-MM-DD）、mode、q 与分页，按最近出发优先。列表与详情附 module_name、module_enabled、ride。申请拼车必须提交 ride_revision 与详情的 revision 一致，过期版本返回 409 STALE_VERSION。申请列表以 carpool 布尔值区分行李及留言。分类停用时发布、编辑、重开、申请、批准返回 409 MODULE_DISABLED。登录、权限和表单错误沿用 401、403、422。
+
+## 组队接口约定
 
 以下已开放的组队接口共用 /api/v1 前缀。群聊、工具见下文，通用治理为后续目标。
 
@@ -84,9 +97,9 @@ mode 取 form、external 或 none。form 设 1–12 个问题，每题 label、k
 
 | 方法及路径 | 输入、输出与授权 |
 |---|---|
-| GET /teams、/teams/{id} | 公开列表只取可申请项，按发布时间倒序。category=competition / project / study，q 查标题、技能和任务。详情提供状态、版本和可用动作。 |
+| GET /teams、/teams/{id} | 公开列表只取可申请项，按发布时间倒序。category 使用 /team-modules 返回的代码，q 查标题、技能和任务。详情提供状态、版本和可用动作。 |
 | GET /teams/{id}/comments | 公开，置顶优先，分页根评论。root_id 查二级，含点赞计数。 |
-| POST /teams、PATCH /teams/{id} | 标题、类别、容量、技能、任务、时间、截止。返回固定编号。容量 2–100，时间须在未来。后者仅队长，可改重要内容并触发后审。 |
+| POST /teams、PATCH /teams/{id} | 普通招募填写标题、类别、容量、技能、任务、时间、截止。返回固定编号。容量 2–100，时间须在未来。后者仅队长，可改重要内容并触发后审。 |
 | GET /me/teams，POST /teams/{id}/close、/teams/{id}/reopen、/teams/{id}/transfer、/teams/{id}/dissolve | 我的队伍及状态。队长管理，转让指定目标成员，解散二次确认。 |
 | POST /teams/{id}/applications，GET /me/applications，POST /applications/{id}/withdraw | intro、skills、reason 各 1–1000 字，提交、查本人、撤回。 |
 | GET /teams/{id}/applications，POST /applications/{id}/decision | 仅当前队长。approve / reject，带版本，审批结果和通知事务写入。 |

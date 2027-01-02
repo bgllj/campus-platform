@@ -64,7 +64,7 @@ pub async fn check_schema(pool: &PgPool) -> Result<(), ReadinessError> {
          AND to_regclass('activity_registrations') IS NOT NULL
          AND NOT EXISTS (SELECT FROM unnest(ARRAY['teams','chat_rooms','team_memberships','recruitments',
              'recruitment_revisions','review_events','applications','notifications','comments',
-             'comment_likes','reports','idempotency_keys','team_catalogue','chat_messages','chat_reports','tool_submissions','tools','tool_events','tool_feedback','case_files','case_overview','sanctions']) AS rel WHERE to_regclass(rel) IS NULL)
+             'comment_likes','reports','idempotency_keys','team_catalogue','chat_messages','chat_reports','tool_submissions','tools','tool_events','tool_feedback','case_files','case_overview','sanctions','team_modules']) AS rel WHERE to_regclass(rel) IS NULL)
          FROM _sqlx_migrations ORDER BY version",
         )
         .fetch_all(pool),

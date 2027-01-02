@@ -361,3 +361,296 @@ async fn newest_open_page_skips_non_public_and_closed_teams(pool: PgPool) -> Tes
     );
     Ok(())
 }
+
+fn ride(start: &str, end: &str, date: &str) -> Value {
+    json!({"category":"carpool","capacity":2,"deadline":date,"tasks":"仅小件行李",
+        "ride":{"origin":start,"destination":end,"mode":"taxi","cost":20}})
+}
+
+#[sqlx::test]
+async fn carpool_routes_use_beijing_dates_and_current_revisions(pool: PgPool) -> TestResult {
+    let [c, b, _, admin] = setup(&pool).await?;
+    let mut v = ride("West Gate", "Station", "2099-01-02T15:59:00Z");
+    let id = c.create("/teams", v.clone()).await?;
+    let url = format!("/teams/{id}");
+    let earlier = c
+        .create(
+            "/teams",
+            ride("West Gate", "Station", "2099-01-01T16:00:00Z"),
+        )
+        .await?;
+    c.create(
+        "/teams",
+        ride("Station", "West Gate", "2099-01-02T07:00:00Z"),
+    )
+    .await?;
+    c.create(
+        "/teams",
+        ride("West Gate", "Station", "2099-01-02T16:00:00Z"),
+    )
+    .await?;
+    c.create("/teams", draft()).await?;
+    let path = "/teams?category=carpool&day=2099-01-02&origin=west&destination=STA&mode=taxi";
+    let result = call(&c.app, path, Value::Null, "", "").await?.json()?;
+    let items = result["data"].as_array().ok_or("missing trips")?;
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["id"], earlier);
+    assert_eq!(items[1]["id"], id);
+    assert_eq!(items[1]["vacancies"], 1);
+    assert_eq!(items[1]["title"], "West Gate → Station");
+    assert_eq!(items[1]["ride"], v["ride"]);
+    assert_eq!(b.get("/teams?category=carpool&mode=car").await?, json!([]));
+    assert_eq!(
+        admin
+            .get("/admin/recruitments")
+            .await?
+            .as_array()
+            .ok_or("queue")?
+            .len(),
+        5
+    );
+    assert_eq!(
+        b.get("/teams?category=project").await?[0]["ride"],
+        Value::Null
+    );
+    v["version"] = json!(1);
+    v["ride"]["mode"] = json!("car");
+    v["ride"]["cost"] = Value::Null;
+    c.ok("PATCH", &url, v.clone()).await?;
+    assert_eq!(b.get(path).await?.as_array().ok_or("old")?.len(), 1);
+    let updated = b.get(&url).await?;
+    assert_eq!(updated["review"], "pending");
+    assert_eq!(updated["ride"], v["ride"]);
+    assert_eq!(updated["schedule"], "按实际费用平摊");
+    assert_eq!(updated["revision"], 2);
+    for q in [
+        "category=carpool&day=2099-02-29",
+        "category=project&origin=a",
+        "category=carpool&mode=invalid",
+    ] {
+        assert_eq!(
+            c.send("GET", &format!("/teams?{q}"), Value::Null)
+                .await?
+                .status,
+            422
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test]
+async fn ride_content_and_capacity_are_validated_on_server(pool: PgPool) -> TestResult {
+    let [c, _, _, _] = setup(&pool).await?;
+    let v = ride("东门", "机场", "2099-01-02T05:00:00Z");
+    for (path, value) in [
+        ("/ride/origin", json!("机 场")),
+        ("/ride/destination", json!("  ")),
+        ("/ride/origin", json!("微信联系")),
+        ("/ride/cost", json!(-1)),
+        ("/ride/cost", json!(1000)),
+        ("/capacity", json!(8)),
+        ("/capacity", json!(1)),
+        ("/tasks", json!("先交押金")),
+        ("/ride", Value::Null),
+        ("/category", json!("project")),
+    ] {
+        let mut bad = v.clone();
+        *bad.pointer_mut(path).ok_or("path")? = value;
+        assert_eq!(
+            c.keyed("/teams", bad, Uuid::new_v4()).await?.0,
+            422,
+            "{path}"
+        );
+    }
+    let mut old = v.clone();
+    old["deadline"] = json!("2020-01-01T08:00:00Z");
+    assert_eq!(c.keyed("/teams", old, Uuid::new_v4()).await?.0, 409);
+    assert_eq!(c.get("/teams?category=carpool").await?, json!([]));
+    let id = c.create("/teams", v).await?;
+    let mut ordinary = draft();
+    ordinary["version"] = json!(1);
+    assert_eq!(
+        c.send("PATCH", &format!("/teams/{id}"), ordinary)
+            .await?
+            .status,
+        422
+    );
+    let mut tx = pool.begin().await?;
+    sqlx::raw_sql(include_str!("../../migrations/0010_team_modules.down.sql"))
+        .execute(&mut *tx)
+        .await?;
+    let err = sqlx::raw_sql(include_str!("../../migrations/0009_carpool.down.sql"))
+        .execute(&mut *tx)
+        .await
+        .err()
+        .ok_or("lost itinerary")?;
+    assert!(err.to_string().contains("populated carpool"));
+    tx.rollback().await?;
+    Ok(())
+}
+
+#[sqlx::test]
+async fn carpool_reserves_one_seat_per_approval_and_locks_agreed_route(pool: PgPool) -> TestResult {
+    let [c, b, d, _] = setup(&pool).await?;
+    let mut v = ride("东门", "高铁站", "2099-01-02T06:00:00Z");
+    let id = c.create("/teams", v.clone()).await?;
+    let url = format!("/teams/{id}");
+    let apply = format!("{url}/applications");
+    let mut request = application();
+    request["ride_revision"] = json!(2);
+    assert_eq!(
+        b.keyed(&apply, request.clone(), Uuid::new_v4()).await?.0,
+        409
+    );
+    request["ride_revision"] = json!(1);
+    let first = b.create(&apply, request.clone()).await?;
+    let second = d.create(&apply, request).await?;
+    assert_eq!(c.get(&url).await?["vacancies"], 1);
+    assert_eq!(c.get(&apply).await?[0]["carpool"], true);
+    v["version"] = c.get(&url).await?["version"].clone();
+    v["ride"]["origin"] = json!("南门");
+    assert_eq!(c.send("PATCH", &url, v.clone()).await?.status, 409);
+    let x = format!("/applications/{first}/decision");
+    let y = format!("/applications/{second}/decision");
+    let (l, r) = tokio::join!(c.send("POST", &x, approve()), c.send("POST", &y, approve()));
+    let pair = (l?.status.as_u16(), r?.status.as_u16());
+    assert!(matches!(pair, (200, 409) | (409, 200)));
+    let winner = if pair.0 == 200 { &b } else { &d };
+    let loser = if pair.0 == 200 { &d } else { &b };
+    assert_eq!(winner.get("/rooms").await?["rooms"][0]["team_id"], id);
+    assert_eq!(loser.get("/rooms").await?["rooms"], json!([]));
+    assert_eq!(c.get("/teams?category=carpool").await?, json!([]));
+    let team = c.get(&url).await?;
+    v["version"] = team["version"].clone();
+    assert_eq!(c.send("PATCH", &url, v).await?.status, 409);
+    winner
+        .ok(
+            "POST",
+            &format!("{url}/leave"),
+            json!({"version":team["version"]}),
+        )
+        .await?;
+    assert_eq!(winner.get("/rooms").await?["rooms"], json!([]));
+    assert_eq!(c.get("/teams?category=carpool").await?[0]["vacancies"], 1);
+    sqlx::query(
+        "UPDATE recruitment_revisions SET deadline=now()-interval '1 minute' WHERE team_id=$1",
+    )
+    .bind(Uuid::parse_str(&id)?)
+    .execute(&pool)
+    .await?;
+    assert_eq!(c.get("/teams?category=carpool").await?, json!([]));
+    assert_eq!(c.get(&url).await?["state"], "expired");
+    Ok(())
+}
+
+#[sqlx::test]
+async fn team_modules_preserve_members_and_recruitment_history(pool: PgPool) -> TestResult {
+    let [c, b, d, admin] = setup(&pool).await?;
+    let path = "/admin/team-modules";
+    let public = "/team-modules";
+    let mut config =
+        json!({"name":" 兴趣交流 ","description":"相约运动","position":2,"enabled":true});
+    assert_eq!(c.send("GET", path, Value::Null).await?.status, 403);
+    assert_eq!(c.keyed(path, config.clone(), Uuid::new_v4()).await?.0, 403);
+    let key = Uuid::new_v4();
+    let (status, res) = admin.keyed(path, config.clone(), key).await?;
+    assert_eq!(status, 200);
+    assert_eq!(admin.keyed(path, config.clone(), key).await?.1, res);
+    assert_eq!(
+        admin.keyed(path, config.clone(), Uuid::new_v4()).await?.0,
+        409
+    );
+    let code = res["data"].as_str().ok_or("code")?;
+    let url = format!("{path}/{code}");
+    let list = c.get(public).await?;
+    assert_eq!(list[0]["code"], code);
+    assert_eq!(list[0]["name"], "兴趣交流");
+    let mut v = draft();
+    v["category"] = json!(code);
+    v["capacity"] = json!(4);
+    let id = c.create("/teams", v.clone()).await?;
+    let team = format!("/teams/{id}");
+    let apply = format!("{team}/applications");
+    let app = b.create(&apply, application()).await?;
+    let decision = format!("/applications/{app}/decision");
+    config["version"] = json!(1);
+    config["enabled"] = json!(false);
+    config["name"] = json!("运动搭子");
+    config["position"] = json!(100);
+    assert_eq!(d.send("PUT", &url, config.clone()).await?.status, 403);
+    admin.ok("PUT", &url, config.clone()).await?;
+    assert_eq!(admin.send("PUT", &url, config.clone()).await?.status, 409);
+    assert_eq!(c.get(public).await?.as_array().ok_or("active")?.len(), 4);
+    assert_eq!(admin.get(path).await?[4]["name"], "运动搭子");
+    assert_eq!(b.get("/teams").await?, json!([]));
+    assert_eq!(c.get("/me/teams").await?[0]["module_enabled"], false);
+    assert_eq!(c.get("/rooms").await?["rooms"][0]["team_id"], id);
+    assert_eq!(c.keyed("/teams", v, Uuid::new_v4()).await?.0, 409);
+    assert_eq!(d.keyed(&apply, application(), Uuid::new_v4()).await?.0, 409);
+    assert_eq!(c.send("POST", &decision, approve()).await?.status, 409);
+    config["version"] = json!(2);
+    config["enabled"] = json!(true);
+    admin.ok("PUT", &url, config).await?;
+    c.ok("POST", &decision, approve()).await?;
+    assert_eq!(b.get(&team).await?["module_name"], "运动搭子");
+    assert_eq!(
+        b.get(&format!("/teams?category={code}")).await?[0]["id"],
+        id
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM audit_events WHERE resource_type='team_module'"
+        )
+        .fetch_one(&pool)
+        .await?,
+        3
+    );
+    let mut tx = pool.begin().await?;
+    let err = sqlx::raw_sql(include_str!("../../migrations/0010_team_modules.down.sql"))
+        .execute(&mut *tx)
+        .await
+        .err()
+        .ok_or("lost configuration")?;
+    assert!(err.to_string().contains("configured team modules"));
+    tx.rollback().await?;
+    Ok(())
+}
+
+#[sqlx::test]
+async fn built_in_modules_keep_their_form_and_validate_settings(pool: PgPool) -> TestResult {
+    let [c, _, _, admin] = setup(&pool).await?;
+    let path = "/admin/team-modules/carpool";
+    let mut config =
+        json!({"name":"顺路出行","description":"找同伴","position":0,"enabled":true,"version":1});
+    for (key, value, expected) in [
+        ("name", json!("比赛"), 409),
+        ("name", json!("全部"), 422),
+        ("description", json!("先交押金"), 422),
+        ("position", json!(-1), 422),
+        ("code", json!("study"), 422),
+    ] {
+        let mut bad = config.clone();
+        bad[key] = value;
+        assert_eq!(
+            admin.send("PUT", path, bad).await?.status,
+            expected,
+            "{key}"
+        );
+    }
+    admin.ok("PUT", path, config.clone()).await?;
+    let mut bad = draft();
+    bad["category"] = json!("carpool");
+    assert_eq!(c.keyed("/teams", bad, Uuid::new_v4()).await?.0, 422);
+    c.create("/teams", ride("东门", "西站", "2099-01-01T07:00:00Z"))
+        .await?;
+    assert_eq!(
+        c.get("/teams?category=carpool").await?[0]["module_name"],
+        "顺路出行"
+    );
+    config["enabled"] = json!(false);
+    config["version"] = json!(2);
+    admin.ok("PUT", path, config).await?;
+    assert_eq!(c.get("/teams?category=carpool").await?, json!([]));
+    assert_eq!(c.get("/teams").await?, json!([]));
+    Ok(())
+}

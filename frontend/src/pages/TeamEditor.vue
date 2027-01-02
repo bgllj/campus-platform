@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed, nextTick } from 'vue'
+import { ref, reactive, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import SwipeDeck from '@/components/SwipeDeck.vue'
@@ -7,8 +7,9 @@ import FeedbackNote from '@/components/ui/FeedbackNote.vue'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import { useAccount } from '@/lib/account'
 import { readData, explain } from '@/lib/api'
-import { localInput, toUTC } from '@/lib/club'
-import { type Draft, type Team, warning, categories, risky, useTeamWrite } from '@/lib/teams'
+import RideEditor from './RideEditor.vue'
+import { localInput, toUTC, useResource } from '@/lib/club'
+import { type Draft, type Team, warning, type TeamModule, risky, useTeamWrite } from '@/lib/teams'
 const route = useRoute(),
   router = useRouter(),
   account = useAccount()
@@ -23,6 +24,21 @@ const draft = reactive<Draft>({
   schedule: '',
 })
 const { busy, problem, save } = useTeamWrite()
+const rideTeam = ref<Team>()
+const {
+  data: modules,
+  error: moduleError,
+  load: loadModules,
+} = useResource<TeamModule[]>('/api/v1/team-modules')
+const categories = computed(() => modules.value?.filter((m) => m.code !== 'carpool') ?? [])
+const selected = computed(() => categories.value.find((m) => m.code === draft.category))
+const rideModule = computed(() => modules.value?.find((m) => m.code === 'carpool'))
+watch(categories, (items) => {
+  if (id) return
+  const preferred = items.find((m) => m.code === route.query.category)
+  draft.category =
+    preferred?.code ?? items.find((m) => m.code === 'project')?.code ?? items[0]?.code ?? ''
+})
 const loaded = ref(!id),
   error = ref(''),
   count = ref(1),
@@ -48,6 +64,10 @@ async function load() {
     const t = (await readData(`/api/v1/teams/${id}`)) as Team
     if (t.captain_public !== account.profile?.id) {
       error.value = '仅当前队长可以编辑招募。'
+      return
+    }
+    if (t.ride) {
+      rideTeam.value = t
       return
     }
     for (const f of fields) draft[f.key] = t[f.key]
@@ -116,7 +136,8 @@ async function submit() {
 }
 </script>
 <template>
-  <div class="wrap page-section max-w-3xl team-edit">
+  <RideEditor v-if="rideTeam" :team="rideTeam" />
+  <div v-else class="wrap page-section max-w-3xl team-edit">
     <RouterLink
       class="inline-flex min-h-11 items-center text-action"
       :to="id ? '/teams/' + id : '/teams'"
@@ -124,7 +145,13 @@ async function submit() {
     >
     <h1 class="mb-3">{{ id ? '编辑招募' : '发起招募' }}</h1>
     <StatePanel v-if="error" kind="error" :title="error" :retry="load" />
-    <StatePanel v-else-if="!loaded" kind="loading" title="正在加载…" />
+    <StatePanel v-else-if="moduleError" kind="error" :title="moduleError" :retry="loadModules" />
+    <StatePanel v-else-if="!modules || !loaded" kind="loading" title="正在加载…" />
+    <StatePanel v-else-if="!selected" kind="empty" title="暂无可用的招募分类">
+      <RouterLink v-if="!id && rideModule" class="text-action" to="/teams/carpool/new"
+        >发起拼车</RouterLink
+      >
+    </StatePanel>
     <form v-else class="sheet editor-box grid gap-5" novalidate @submit.prevent="submit">
       <p class="text-sm text-muted" :class="{ 'hidden sm:block': !preview }">
         {{
@@ -143,11 +170,26 @@ async function submit() {
             :data-slide="group.label"
             class="grid gap-2.5 p-1 sm:contents"
           >
-            <label v-if="index === 0" class="editor-field"
-              >招募类别<select class="editor-control" v-model="draft.category">
-                <option v-for="(title, k) in categories" :key="k" :value="k">{{ title }}</option>
-              </select></label
-            >
+            <div v-if="index === 0" class="grid gap-1">
+              <div class="flex items-end gap-2">
+                <label class="editor-field min-w-0 flex-1"
+                  >招募类别<select class="editor-control" v-model="draft.category">
+                    <option v-for="m in categories" :key="m.code" :value="m.code">
+                      {{ m.name }}
+                    </option>
+                  </select></label
+                >
+                <RouterLink
+                  v-if="!id && rideModule"
+                  class="inline-flex min-h-11 items-center text-sm text-action"
+                  to="/teams/carpool/new"
+                  >{{ rideModule.name }} →</RouterLink
+                >
+              </div>
+              <p v-if="selected.description" class="text-sm text-muted wrap-anywhere">
+                {{ selected.description }}
+              </p>
+            </div>
             <label class="editor-field" v-for="field in group.fields" :key="field.key"
               >{{ field.name }}
               <textarea
@@ -200,7 +242,7 @@ async function submit() {
       </template>
       <div v-else class="grid gap-4">
         <h2 tabindex="-1" id="review">发布预览</h2>
-        <p>{{ categories[draft.category] }} · {{ draft.deadline.replace('T', ' ') }} 截止</p>
+        <p>{{ selected.name }} · {{ draft.deadline.replace('T', ' ') }} 截止</p>
         <p v-for="f in fields" :key="f.key" class="whitespace-pre-line">
           <strong class="block">{{ f.name }}</strong>{{ draft[f.key] }}
         </p>

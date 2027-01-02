@@ -63,7 +63,10 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
     </p>
     <div class="roster-controls flex flex-wrap gap-2">
       <template v-if="captain">
-        <Button variant="outline" as-child
+        <Button
+          v-if="team.module_enabled && !(team.ride && team.expired)"
+          variant="outline"
+          as-child
           ><RouterLink :to="'/teams/' + team.id + '/edit'">编辑招募</RouterLink></Button
         >
         <Button v-if="!team.closed" :disabled="busy" variant="outline" @click="operate('close')"
@@ -71,7 +74,9 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
         >
         <Button
           v-else
-          :disabled="busy || team.expired || team.removed || !team.vacancies"
+          :disabled="
+            busy || !team.module_enabled || team.expired || team.removed || !team.vacancies
+          "
           variant="outline"
           @click="operate('reopen')"
           >重新开放</Button
@@ -111,10 +116,12 @@ async function decide(a: Application, decision: 'approve' | 'reject') {
             }}</span>
           </div>
           <p>介绍 · {{ a.intro }}</p>
-          <p>技能 · {{ a.skills }}</p>
-          <p>理由 · {{ a.reason }}</p>
+          <p>{{ a.carpool ? '行李' : '技能' }} · {{ a.skills }}</p>
+          <p>{{ a.carpool ? '留言' : '理由' }} · {{ a.reason }}</p>
           <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <Button :disabled="busy || team.state !== 'open'" @click="decide(a, 'approve')"
+            <Button
+              :disabled="busy || !team.module_enabled || team.state !== 'open'"
+              @click="decide(a, 'approve')"
               >通过申请</Button
             >
             <Button :disabled="busy" variant="outline" @click="decide(a, 'reject')"

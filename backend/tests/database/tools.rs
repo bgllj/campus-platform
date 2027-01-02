@@ -521,3 +521,213 @@ async fn unlisted_tools_still_protect_their_module_and_empty_catalogue_can_reope
     assert_eq!(b.get("/tools").await?[0]["module_name"], "绘图");
     Ok(())
 }
+
+async fn owner(pool: &PgPool) -> TestResult {
+    sqlx::query("UPDATE users SET role='super_admin' WHERE nickname='同学3'")
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+fn direct(url: &str) -> Value {
+    let mut v = draft_tool(url);
+    v["publication"] = publication(url);
+    v
+}
+#[sqlx::test]
+async fn super_roles_conflicts_revocation_and_audit(pool: PgPool) -> TestResult {
+    let [member, target, root, admin] = setup(&pool).await?;
+    owner(&pool).await?;
+    let root_id = root.get("/me").await?["id"]
+        .as_str()
+        .ok_or("id")?
+        .to_owned();
+    let id = target.get("/me").await?["id"]
+        .as_str()
+        .ok_or("id")?
+        .to_owned();
+    let url = format!("/admin/users/{id}/role");
+    let assign = json!({"role":"admin","version":1});
+    for u in [&admin, &member] {
+        for path in ["/admin/users", "/admin/role-events"] {
+            assert_eq!(u.send("GET", path, Value::Null).await?.status, 403);
+        }
+        assert_eq!(u.send("PUT", &url, assign.clone()).await?.status, 403);
+    }
+    assert_eq!(
+        request_as(&root.app, "PUT", &url, assign.clone(), &root.cookie, "")
+            .await?
+            .status,
+        403
+    );
+    assert_eq!(
+        root.send(
+            "PUT",
+            &format!("/admin/users/{root_id}/role"),
+            assign.clone()
+        )
+        .await?
+        .status,
+        403
+    );
+    assert_eq!(
+        root.send("PUT", &url, json!({"role":"super_admin","version":1}))
+            .await?
+            .status,
+        422
+    );
+    assert_eq!(
+        root.get(&format!("/admin/users?q={id}")).await?[0]["nickname"],
+        "同学2"
+    );
+    let (a, b) = tokio::join!(
+        root.send("PUT", &url, assign.clone()),
+        root.send("PUT", &url, assign)
+    );
+    let mut statuses = [a?.status.as_u16(), b?.status.as_u16()];
+    statuses.sort();
+    assert_eq!(statuses, [200, 409]);
+    assert_eq!(target.send("GET", "/me", Value::Null).await?.status, 401);
+    let changes = root.get("/admin/role-events").await?;
+    assert_eq!(changes[0]["action"], "role.member.admin");
+    assert_eq!(changes[0]["actor_id"], root_id);
+    assert_eq!(changes[0]["version"], 2);
+    assert_eq!(changes[0]["subject_id"], id);
+    for path in [
+        "/admin/team-modules",
+        "/admin/tool-modules",
+        "/admin/reports",
+        "/admin/case-events",
+    ] {
+        root.get(path).await?;
+    }
+    root.ok(
+        "PUT",
+        &url,
+        json!({"role":"super_admin","confirm_id":id,"version":2}),
+    )
+    .await?;
+    root.ok(
+        "PUT",
+        &url,
+        json!({"role":"member","confirm_id":id,"version":3}),
+    )
+    .await?;
+    assert_eq!(
+        root.get("/admin/role-events")
+            .await?
+            .as_array()
+            .ok_or("events")?
+            .len(),
+        3
+    );
+    let admin_id = admin.get("/me").await?["id"]
+        .as_str()
+        .ok_or("id")?
+        .to_owned();
+    root.ok(
+        "PUT",
+        &format!("/admin/users/{admin_id}/role"),
+        json!({"role":"member","version":1}),
+    )
+    .await?;
+    assert_eq!(
+        admin.send("GET", "/admin/tools", Value::Null).await?.status,
+        401
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn direct_tools_are_verified_idempotent_and_never_self_restored(pool: PgPool) -> TestResult {
+    let [a, _, root, admin] = setup(&pool).await?;
+    owner(&pool).await?;
+    for u in [&a, &admin] {
+        assert_eq!(
+            u.keyed("/tool-submissions", direct(URL), Uuid::new_v4())
+                .await?
+                .0,
+            403
+        );
+    }
+    let mut invalid = direct(URL);
+    invalid["publication"]["verified"] = json!(false);
+    assert_eq!(
+        root.keyed("/tool-submissions", invalid, Uuid::new_v4())
+            .await?
+            .0,
+        422
+    );
+    assert_eq!(root.get("/me/tool-submissions").await?, json!([]));
+    let key = Uuid::new_v4();
+    let (one, two) = tokio::join!(
+        root.keyed("/tool-submissions", direct(URL), key),
+        root.keyed("/tool-submissions", direct(URL), key)
+    );
+    let one = one?;
+    assert_eq!(one.0, 200);
+    assert_eq!(two?, one);
+    assert_eq!(
+        root.keyed("/tool-submissions", direct(URL), Uuid::new_v4())
+            .await?
+            .0,
+        409
+    );
+    assert_eq!(
+        root.get("/me/tool-submissions").await?[0]["state"],
+        "exempt"
+    );
+    assert_eq!(admin.get("/admin/tool-submissions").await?, json!([]));
+    let tools = a.get("/tools").await?;
+    assert_eq!(tools[0]["exempt"], true);
+    let id = tools[0]["id"].as_str().ok_or("published tool")?;
+    assert_eq!(a.get(&format!("/tools/{id}")).await?["exempt"], true);
+    assert_eq!(
+        a.send("GET", &format!("/tools/{id}/visit?version=1"), Value::Null)
+            .await?
+            .status,
+        303
+    );
+    let url = format!("/admin/tools/{id}");
+    let mut edit = decision(URL);
+    edit["action"] = json!("save");
+    root.ok("PUT", &url, edit.clone()).await?;
+    admin
+        .ok(
+            "PUT",
+            &url,
+            json!({"action":"unlist","reason":"已失效","version":2}),
+        )
+        .await?;
+    edit["version"] = json!(3);
+    assert_eq!(root.send("PUT", &url, edit).await?.status, 403);
+    assert_eq!(a.get("/tools").await?, json!([]));
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_events WHERE action IN ('tool.exempt','tool.self_update')"
+        )
+        .fetch_one(&pool)
+        .await?,
+        2
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn pending_tools_require_individual_super_confirmation(pool: PgPool) -> TestResult {
+    let [a, _, root, admin] = setup(&pool).await?;
+    let mine = path(&root.create("/tool-submissions", draft_tool(URL)).await?);
+    let other = path(&a.create("/tool-submissions", draft_tool(URL)).await?);
+    owner(&pool).await?;
+    let mut input = decision(URL);
+    input["action"] = json!("exempt");
+    assert_eq!(root.get("/tools").await?, json!([]));
+    assert_eq!(root.send("POST", &other, input.clone()).await?.status, 404);
+    assert_eq!(admin.send("POST", &mine, input.clone()).await?.status, 403);
+    root.ok("POST", &mine, input.clone()).await?;
+    assert_eq!(root.send("POST", &mine, input).await?.status, 409);
+    assert_eq!(
+        root.get("/admin/tool-submissions").await?[0]["state"],
+        "pending"
+    );
+    Ok(())
+}

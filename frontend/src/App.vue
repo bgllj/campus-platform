@@ -101,8 +101,19 @@ onUnmounted(() => {
         />
         <StatePanel v-else kind="loading" title="正在确认登录状态" />
       </div>
-      <div class="wrap" v-else-if="route.meta.admin && account.profile?.role !== 'admin'">
-        <StatePanel kind="denied" title="没有访问权限" description="仅协会管理员可访问此页面。" />
+      <div
+        class="wrap"
+        v-else-if="
+          (route.meta.admin && !account.isAdmin) || (route.meta.superOnly && !account.isSuper)
+        "
+      >
+        <StatePanel
+          kind="denied"
+          title="没有访问权限"
+          :description="
+            route.meta.superOnly ? '仅超级管理员可访问此页面。' : '仅协会管理员可访问此页面。'
+          "
+        />
       </div>
       <RouterView v-else v-slot="{ Component }">
         <component

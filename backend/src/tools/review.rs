@@ -1,9 +1,53 @@
 use super::*;
 
-#[utoipa::path(post,tag="tools",path="/api/v1/tool-submissions",security(("session"=[])),params(("X-CSRF-Token"=String,Header),("Idempotency-Key"=Uuid,Header)),request_body=ToolProposal,responses((status=200,description="私有待审投稿编号",body=Data<Uuid>)))]
+// Keep direct publication on the same validation, duplicate and audit path as reviewed tools.
+fn publication(actor: crate::access::Actor, v: &ToolProposal) -> Result<Option<&ToolPublication>> {
+    match (actor.is_super(), v.publication.as_ref()) {
+        (false, None) => Ok(None),
+        (false, Some(_)) => Err(Forbidden),
+        (true, Some(p)) if p.name.trim() == v.name.trim() => Ok(Some(p)),
+        _ => Err(ValidationFailed),
+    }
+}
+async fn exempt(
+    tx: &mut Tx,
+    admin: Admin,
+    r: RequestId,
+    id: Uuid,
+    version: i64,
+    p: &ToolPublication,
+    url: &str,
+) -> Result<()> {
+    publish(tx, id, admin, p, Some(url)).await?;
+    let done = sqlx::query(
+        "UPDATE tool_submissions SET state='exempt',version=version+1,updated_at=clock_timestamp()
+        WHERE id=$1 AND author_id=$2 AND state='pending' AND version=$3",
+    )
+    .bind(id)
+    .bind(admin.id())
+    .bind(version)
+    .execute(&mut **tx)
+    .await?;
+    if done.rows_affected() != 1 {
+        return Err(StaleVersion);
+    }
+    decision(
+        tx,
+        admin,
+        r,
+        id,
+        version,
+        "exempt",
+        "负责人已核验并免审发布",
+    )
+    .await
+}
+
+#[utoipa::path(post,tag="tools",path="/api/v1/tool-submissions",security(("session"=[])),params(("X-CSRF-Token"=String,Header),("Idempotency-Key"=Uuid,Header)),request_body=ToolProposal,responses((status=200,description="会员和管理员待审，超级管理员须附完整 publication 并免审收录，返回投稿编号",body=Data<Uuid>)))]
 pub(super) async fn suggest_tool(
     State(s): State<Auth>,
     h: HeaderMap,
+    Extension(r): Extension<RequestId>,
     Json(input): Json<ToolProposal>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
@@ -11,6 +55,7 @@ pub(super) async fn suggest_tool(
     if input.version.is_some() {
         return Err(ValidationFailed);
     }
+    let direct = publication(a, &input)?;
     let (url, key) = input.validate()?;
     let (id, fresh) = claim(&mut tx, &h, a.user_id(), "tool.suggest", &input).await?;
     if fresh {
@@ -21,7 +66,7 @@ pub(super) async fn suggest_tool(
         .bind(id)
         .bind(a.user_id())
         .bind(input.name.trim())
-        .bind(url)
+        .bind(&url)
         .bind(key)
         .bind(input.experience.trim())
         .execute(&mut *tx)
@@ -29,6 +74,9 @@ pub(super) async fn suggest_tool(
         .map_err(constraint)?;
         if added.rows_affected() == 0 {
             return Err(DuplicateTool);
+        }
+        if let Some(p) = direct {
+            exempt(&mut tx, a.require_super()?, r, id, 1, p, &url).await?;
         }
     }
     tx.commit().await?;
@@ -39,11 +87,13 @@ pub(super) async fn resubmit_tool(
     State(s): State<Auth>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
+    Extension(r): Extension<RequestId>,
     Json(input): Json<ToolProposal>,
 ) -> Saved {
     let (mut tx, a, _) = writer(&s, &h).await?;
     crate::governance::may_post(&mut tx, a.user_id()).await?;
     let version = input.version.ok_or(ValidationFailed)?;
+    let direct = publication(a, &input)?;
     let (url, key) = input.validate()?;
     let current:i64=sqlx::query_scalar("SELECT version FROM tool_submissions WHERE id=$1 AND author_id=$2 AND state='returned' FOR UPDATE")
         .bind(id).bind(a.user_id()).fetch_optional(&mut *tx).await?.ok_or(NotFound)?;
@@ -57,7 +107,7 @@ pub(super) async fn resubmit_tool(
     )
     .bind(id)
     .bind(input.name.trim())
-    .bind(url)
+    .bind(&url)
     .bind(key)
     .bind(input.experience.trim())
     .execute(&mut *tx)
@@ -65,6 +115,9 @@ pub(super) async fn resubmit_tool(
     .map_err(constraint)?;
     if changed.rows_affected() == 0 {
         return Err(DuplicateTool);
+    }
+    if let Some(p) = direct {
+        exempt(&mut tx, a.require_super()?, r, id, version + 1, p, &url).await?;
     }
     tx.commit().await?;
     Ok(data(id))
@@ -119,7 +172,7 @@ async fn decision(
         UNION ALL SELECT 'tool',audit_id FROM tools WHERE submission_id=$1 AND NOT $2",
     )
     .bind(submission)
-    .bind(matches!(action, "approved" | "returned"))
+    .bind(matches!(action, "approved" | "returned" | "exempt"))
     .fetch_one(&mut **tx)
     .await?;
     sqlx::query("INSERT INTO tool_events(submission_id,actor_id,version,action,reason) VALUES($1,$2,$3,$4,$5)")
@@ -130,6 +183,8 @@ async fn decision(
         AuditEvent {
             request_id: request.0,
             action: match action {
+                "exempt" => "tool.exempt",
+                "self_updated" => "tool.self_update",
                 "approved" => "tool.approve",
                 "returned" => "tool.return",
                 "restored" => "tool.restore",
@@ -144,7 +199,11 @@ async fn decision(
             resource_id,
             resource_version: Some(version),
             case_id: None,
-            reason_code: "TOOL_REVIEW",
+            reason_code: if matches!(action, "exempt" | "self_updated") {
+                "SELF_PUBLICATION"
+            } else {
+                "TOOL_REVIEW"
+            },
         },
     )
     .await?;
@@ -177,7 +236,7 @@ async fn publish(
         .bind(p.requires_login).bind(p.featured_rank).fetch_one(&mut **tx).await.map_err(constraint)
 }
 
-#[utoipa::path(post,tag="tools",path="/api/v1/admin/tool-submissions/{id}/reviews",params(("id"=Uuid,Path),("X-CSRF-Token"=String,Header)),security(("session"=[])),request_body=ToolDecision,responses((status=200,description="通过返回公开工具编号，退回返回投稿编号",body=Data<Uuid>)))]
+#[utoipa::path(post,tag="tools",path="/api/v1/admin/tool-submissions/{id}/reviews",params(("id"=Uuid,Path),("X-CSRF-Token"=String,Header)),security(("session"=[])),request_body=ToolDecision,responses((status=200,description="通过返回公开工具编号，退回或本人旧稿免审返回投稿编号",body=Data<Uuid>)))]
 pub(super) async fn review_tool(
     State(s): State<Auth>,
     h: HeaderMap,
@@ -195,6 +254,26 @@ pub(super) async fn review_tool(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(NotFound)?;
+    if input.action == "exempt" {
+        a.require_super()?;
+        a.require_owner(author)?;
+        if version != input.version || state != "pending" {
+            return Err(StaleVersion);
+        }
+        crate::governance::may_post(&mut tx, author).await?;
+        exempt(
+            &mut tx,
+            admin,
+            req,
+            id,
+            version,
+            input.publication.as_ref().ok_or(ValidationFailed)?,
+            &url,
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(data(id));
+    }
     if admin.id() == author {
         return Err(Forbidden);
     }
@@ -261,7 +340,14 @@ pub(super) async fn edit_tool(
     let (mut tx, a, _) = writer(&s, &h).await?;
     let admin = a.require_admin()?;
     let tool = lock(&mut tx, id).await?;
-    tool.independent(admin)?;
+    let own = admin.id() == tool.author_id;
+    if own {
+        a.require_super()?;
+        if !tool.listed {
+            return Err(Forbidden);
+        }
+        crate::governance::may_post(&mut tx, admin.id()).await?;
+    }
     if tool.version != input.version {
         return Err(StaleVersion);
     }
@@ -269,7 +355,13 @@ pub(super) async fn edit_tool(
     let action = match (input.action.as_str(), input.publication.as_ref()) {
         ("save", Some(p)) => {
             publish(&mut tx, tool.submission_id, admin, p, None).await?;
-            if tool.listed { "updated" } else { "restored" }
+            if own {
+                "self_updated"
+            } else if tool.listed {
+                "updated"
+            } else {
+                "restored"
+            }
         }
         ("unlist", None) => {
             unlist(&mut tx, id).await?;

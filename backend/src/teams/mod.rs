@@ -7,6 +7,7 @@ macro_rules! select_sql {
       'mode',v.ride_mode,'cost',v.ride_cost)
    FROM recruitment_revisions v WHERE v.team_id=c.id AND v.revision=c.revision
  ) END AS ride,
+ (c.creator_id=$1 AND c.editor_id=$1 AND c.captain_id=$1) AS own_revision,
  EXISTS(SELECT FROM team_memberships m WHERE m.team_id=c.id AND m.user_id=$1 AND m.ended_at IS NULL) member,
  EXISTS(SELECT FROM applications a WHERE a.team_id=c.id AND a.applicant_id=$1 AND a.state='pending' AND NOT c.expired) pending
  ", $($source),+) };

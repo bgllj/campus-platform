@@ -10,6 +10,7 @@ pub trait CampusEligibility {
 pub enum Role {
     Member,
     Admin,
+    SuperAdmin,
 }
 
 #[derive(Clone, Copy)]
@@ -35,11 +36,28 @@ impl Actor {
 
     pub fn require_admin(self) -> Result<Admin, ApiError> {
         match self.role {
-            Role::Admin => Ok(Admin(self)),
+            Role::Admin | Role::SuperAdmin => Ok(Admin(self)),
             Role::Member => Err(ApiError::Forbidden),
         }
     }
 
+    pub fn is_super(self) -> bool {
+        self.role == Role::SuperAdmin
+    }
+    pub fn require_super(self) -> Result<Admin, ApiError> {
+        if self.is_super() {
+            Ok(Admin(self))
+        } else {
+            Err(ApiError::Forbidden)
+        }
+    }
+    pub(crate) fn role_code(self) -> &'static str {
+        match self.role {
+            Role::Member => "member",
+            Role::Admin => "admin",
+            Role::SuperAdmin => "super_admin",
+        }
+    }
     pub fn require_owner(self, owner_id: i64) -> Result<(), ApiError> {
         if self.user_id == owner_id {
             Ok(())

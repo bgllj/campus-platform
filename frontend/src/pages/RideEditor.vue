@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAccount } from '@/lib/account'
 import { ArrowLeft, ShieldCheck } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
@@ -20,6 +21,12 @@ const { team } = defineProps<{ team?: Team }>()
 const { data: modules, error, load } = useResource<TeamModule[]>('/api/v1/team-modules')
 const current = computed(() => modules.value?.find((m) => m.code === 'carpool'))
 const router = useRouter()
+const account = useAccount()
+const reviewNotice = computed(() => {
+  if (team?.removed) return '已下架，保存后需由其他管理员复核。'
+  if (account.isSuper && (!team || team.own_revision)) return '本人行程将免审发布。'
+  return team ? '保存后重新进入审核。' : '发布后公开展示并进入审核。'
+})
 const origin = ref(team?.ride?.origin ?? ''),
   destination = ref(team?.ride?.destination ?? '')
 const mode = ref<Ride['mode']>(team?.ride?.mode ?? 'taxi')
@@ -179,9 +186,7 @@ function backToEdit() {
         </p>
         <p class="whitespace-pre-line">{{ tasks.trim() || '集合细节请在队伍群聊确认。' }}</p>
         <p class="text-sm text-muted">
-          {{
-            team ? '保存后重新进入审核。' : '发布后公开展示并进入审核。'
-          }}到出发时间自动停止招募。平台不提供收款服务。
+          {{ reviewNotice }}到出发时间自动停止招募。平台不提供收款服务。
         </p>
       </div>
       <FeedbackNote :problem="problem" />

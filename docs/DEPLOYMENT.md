@@ -1,4 +1,4 @@
-# 计算机协会 · 0.13.0 首次部署
+# 计算机协会 · 0.14.0 首次部署
 
 **这是操作手册，不是上线通知。** 以下公网、证书、邮箱与生产命令仅供负责人批准后执行。若只想试用，直接看[隔离演练](OPERATIONS.md)，不要购买服务器或填写真实密钥。发布后参阅[日常运维](OPERATIONS.md)、[备份恢复](BACKUP.md)、[回滚](ROLLBACK.md)和[一期验收](ACCEPTANCE.md)。
 
@@ -36,7 +36,7 @@ git log -1 --oneline
 bash deploy/build.sh
 git archive --format=zip -o ../campus.zip HEAD
 docker pull postgres:17-alpine
-docker save ca-api:0.13.0 ca-web:0.13.0 postgres:17-alpine | gzip >../campus-images.tar.gz
+docker save ca-api:0.14.0 ca-web:0.14.0 postgres:17-alpine | gzip >../campus-images.tar.gz
 cd ..
 sha256sum campus.zip campus-images.tar.gz >SHA256SUMS
 read -rp '运维账号@服务器地址: ' target
@@ -90,7 +90,7 @@ curl -fsS "https://$host/api/v1/health/ready"
 curl -fsS "https://$host/api/v1/version"
 ```
 
-脚本使用独立项目 campus-live 和持久卷，先等 PostgreSQL 17，再创建 ca_owner 与 ca_app。前者单次运行 SQLx 0001–0011；后者无 DDL、只读账本、审计仅可读和追加。迁移失败即停止，按[回滚手册](ROLLBACK.md)排查。不要直接 `docker compose up`，那是开发配置。验收应见三服务 healthy、308、ok 与 0.13.0。TLS 证书私钥由 root 和容器 GID 101 读取；若开启用户命名空间映射需另核对 GID。
+脚本使用独立项目 campus-live 和持久卷，先等 PostgreSQL 17，再创建 ca_owner 与 ca_app。前者单次运行 SQLx 0001–0012；后者无 DDL、只读账本、审计仅可读和追加。迁移失败即停止，按[回滚手册](ROLLBACK.md)排查。不要直接 `docker compose up`，那是开发配置。验收应见三服务 healthy、308、ok 与 0.14.0。TLS 证书私钥由 root 和容器 GID 101 读取；若开启用户命名空间映射需另核对 GID。
 
 ```bash
 cd /opt/campus
@@ -103,16 +103,18 @@ systemctl enable --now certbot.timer
 certbot renew --cert-name "$host" --dry-run
 ```
 
-## 7. 首位管理员和开放条件
+## 7. 单独授权首位超级管理员
 
-仅在限制验收来源的正式站点，由获批负责人自行注册、验证并登录。在本人浏览器开发者工具网络面板查看 `/api/v1/me` 响应，只取 `data.id`，不要复制整个响应、令牌或 Cookie。现场复核人、UUID、工单和时间后执行：
+仅在限制验收来源的正式站点，由获批负责人自行注册、验证并登录。在「个人资料 → 查看我的账号编号」取得本人公开 UUID，不要复制整个响应、令牌或 Cookie。现场复核人、UUID、工单和时间后执行：
 
 ```bash
 cd /opt/campus
-bash deploy/first-admin.sh
+bash deploy/first-super-admin.sh
 ```
 
-输入本人 UUID。脚本仅对无管理员库中的有效成员执行，锁表、更新角色、撤销会话、追加审计同事务提交。离线操作人的真实身份另记工单。重新登录验证后台；已有管理员时不要强行重跑。安排第二名独立经办人并另行授权、审计。按[备份](BACKUP.md)启用定时任务，完成[一期清单](ACCEPTANCE.md)和批准后才开放 443。下文为配置和复测细节。
+仅在项目使用本手册的 Compose 项目、环境文件和数据库名称，且运维人员已获独立授权时执行。自定义部署先核对项目目录、数据库、备份和权限，不要直接照搬。两次输入负责人完整 UUID。脚本锁定用户表，要求没有超级管理员，指定账号有效且无生效处罚。在同一事务内赋权、增加版本、撤销会话并追加 role.bootstrap。部署、升级和数据恢复不会调用它。旧 first-admin.sh 仅用于无管理员时指定首位普通管理员。
+
+离线操作人、批准人、账号编号及时间另记工单。重新登录，从「个人资料 → 用户与权限」验证任免和记录。已有超级管理员须由其任命其他账号，禁止重复初始化。安排独立经办人处理关联案件。按[备份](BACKUP.md)启用定时任务，完成[一期清单](ACCEPTANCE.md)及开放批准。
 
 ## 环境与交付链
 
@@ -145,7 +147,7 @@ bash deploy/first-admin.sh
 
 ## 版本升级、报名与导出
 
-本版需要迁移至 0011。核对同版 deploy/grants.sql 对 team_modules 的读写、对 tool_modules 的读写与空分类删除授权。验证组队分类、拼车及工具增减。上一版 0.12.0 止于 0010。旧版 0.11.0 止于 0008。更新前后端后检查旧案件已回填，后台必须先领取再结案。禁止缓存证据响应和受限队列。保留 /tools、/tools/new、/tools/:id、/messages/:id、/activities/:id、/teams/:id、/me/*、/admin/* 的 SPA 路由回退。禁止代理缓存工具详情和 /api/v1/tools/{id}/visit 的 303 响应。原样转发核验后的 Location，下架或换链后复测旧版本返回 404 且无 Location。组队详情带访问者本人状态，禁止代理缓存。禁止代理缓存 CSV、账号及回执。关闭导出响应的代理磁盘缓冲，核对客户端 120 秒下载超时。按 501、1 万条合成报名测试并发读取、下载中断与清理，记录进程内存、池等待、磁盘增长和首页延迟。应用单次导出 100 行一批，全实例只允许一路，其他请求返回 429。浏览器会持有完整文件。上线前落实备份保留期限，隔离恢复后先清理过期报名再开放访问。
+本版需要迁移至 0012，不会自动指定超级管理员。0.13.0 止于 0011。核对同版 deploy/grants.sql 对 team_modules 的读写、对 tool_modules 的读写与空分类删除授权。验证组队分类、拼车及工具增减。0.12.0 止于 0010。旧版 0.11.0 止于 0008。更新前后端后检查旧案件已回填，后台必须先领取再结案。禁止缓存证据响应和受限队列。保留 /tools、/tools/new、/tools/:id、/messages/:id、/activities/:id、/teams/:id、/me/*、/admin/* 的 SPA 路由回退。禁止代理缓存工具详情和 /api/v1/tools/{id}/visit 的 303 响应。原样转发核验后的 Location，下架或换链后复测旧版本返回 404 且无 Location。组队详情带访问者本人状态，禁止代理缓存。禁止代理缓存 CSV、账号及回执。关闭导出响应的代理磁盘缓冲，核对客户端 120 秒下载超时。按 501、1 万条合成报名测试并发读取、下载中断与清理，记录进程内存、池等待、磁盘增长和首页延迟。应用单次导出 100 行一批，全实例只允许一路，其他请求返回 429。浏览器会持有完整文件。上线前落实备份保留期限，隔离恢复后先清理过期报名再开放访问。
 
 ## 证据密钥轮换
 

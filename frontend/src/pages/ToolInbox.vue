@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
 import ToolLinks from '@/components/tools/ToolLinks.vue'
+import { useAccount } from '@/lib/account'
+import PublicationEditor from '@/components/tools/PublicationEditor.vue'
 import ProposalForm from '@/components/tools/ProposalForm.vue'
 import Pager from '@/components/teams/TeamPager.vue'
 import SwipeDeck from '@/components/SwipeDeck.vue'
@@ -13,17 +15,18 @@ import { useList } from '@/lib/collection'
 import { beijing } from '@/lib/club'
 import type { Proposal, Receipt } from '@/lib/tools'
 const route = useRoute()
+const account = useAccount()
 const isNew = route.name === 'tool-new',
   feedback = route.name === 'tool-feedback'
 const page = ref(1),
   message = ref(''),
   editing = ref('')
-const state = { pending: '待审核', approved: '已收录', returned: '已退回' }
+const state = { exempt: '免审发布', pending: '待审核', approved: '已收录', returned: '已退回' }
 const { rows, loading, problem, load, more } = useList<Proposal | Receipt>(() =>
   isNew ? null : `/api/v1/me/${feedback ? 'tool-feedback' : 'tool-submissions'}?page=${page.value}`,
 )
 function sent() {
-  message.value = '已重新提交，等待审核。'
+  message.value = account.isSuper ? '工具已免审发布。' : '已重新提交，等待审核。'
   editing.value = ''
   if (page.value === 1) void load()
   else page.value = 1
@@ -50,9 +53,21 @@ function toggle(id: string) {
       >
         <CircleCheck class="size-10 text-success" aria-hidden="true" />
         <h2>{{ message }}</h2>
-        <p class="text-muted">你可以在我的投稿里查看审核进度和退回原因。</p>
+        <p class="text-muted">
+          {{
+            account.isSuper
+              ? '可以在我的投稿查看收录详情。'
+              : '你可以在我的投稿里查看审核进度和退回原因。'
+          }}
+        </p>
         <Button as-child><RouterLink to="/me/tool-submissions">查看我的投稿</RouterLink></Button>
       </section>
+      <PublicationEditor
+        v-else-if="account.isSuper"
+        direct
+        class="sheet p-4 sm:p-7"
+        @done="message = $event"
+      />
       <ProposalForm v-else class="sheet p-4 sm:p-7" @sent="message = '投稿成功，等待审核'" />
     </template>
     <template v-else>
@@ -96,12 +111,25 @@ function toggle(id: string) {
                 :to="'/tools/' + row.tool_id"
                 >查看收录详情 →</RouterLink
               >
-              <p v-else-if="row.state === 'approved'" class="text-muted">该条目已下架。</p>
-              <Button v-if="row.state === 'returned'" variant="outline" @click="toggle(row.id)">{{
-                editing === row.id ? '取消修改' : '修改投稿'
-              }}</Button>
+              <p v-else-if="row.state === 'approved' || row.state === 'exempt'" class="text-muted">
+                该条目已下架。
+              </p>
+              <template
+                v-if="account.isSuper && (row.state === 'pending' || row.state === 'returned')"
+              >
+                <Button variant="outline" @click="toggle(row.id)">{{
+                  editing === row.id ? '取消发布' : '补齐信息并免审发布'
+                }}</Button>
+                <PublicationEditor v-if="editing === row.id" direct :item="row" @done="sent" />
+              </template>
+              <Button
+                v-else-if="row.state === 'returned'"
+                variant="outline"
+                @click="toggle(row.id)"
+                >{{ editing === row.id ? '取消修改' : '修改投稿' }}</Button
+              >
               <ProposalForm
-                v-if="row.state === 'returned' && editing === row.id"
+                v-if="!account.isSuper && row.state === 'returned' && editing === row.id"
                 :item="row"
                 @sent="sent"
               />

@@ -3,7 +3,7 @@
   "info": {
     "title": "计算机协会",
     "description": "系统端点、账号、协会、活动、报名、组队、讨论、实时群聊、工具分享与反馈治理服务。所有写入须携带精确匹配的 Origin。每个响应均附服务端生成的 X-Request-ID。",
-    "version": "0.13.0"
+    "version": "0.14.0"
   },
   "paths": {
     "/api/v1/activities": {
@@ -3147,6 +3147,177 @@
         ]
       }
     },
+    "/api/v1/admin/role-events": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "role_events",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "仅超级管理员，查看角色变更记录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RoleEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或来源校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突，请刷新",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/sanctions": {
       "get": {
         "tags": [
@@ -5419,7 +5590,7 @@
         },
         "responses": {
           "200": {
-            "description": "通过返回公开工具编号，退回返回投稿编号",
+            "description": "通过返回公开工具编号，退回或本人旧稿免审返回投稿编号",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -5805,6 +5976,399 @@
         "responses": {
           "200": {
             "description": "复核更新或下架，清除推荐位",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data_String"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或来源校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突，请刷新",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求内容过大",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求必须是 JSON",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "users",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "仅超级管理员，可按昵称或公开编号搜索",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_UserRole"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "请先登录",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或来源校验失败",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "内容不可见",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "状态冲突，请刷新",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请检查输入及内容安全",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/role": {
+      "put": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "任免他人，涉及超级管理员须再次提供目标公开编号，变更后旧会话全部撤销",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -14505,7 +15069,7 @@
         },
         "responses": {
           "200": {
-            "description": "私有待审投稿编号",
+            "description": "会员和管理员待审，超级管理员须附完整 publication 并免审收录，返回投稿编号",
             "headers": {
               "X-Request-ID": {
                 "schema": {
@@ -15857,6 +16421,30 @@
           }
         }
       },
+      "Change": {
+        "type": "object",
+        "required": [
+          "role",
+          "version"
+        ],
+        "properties": {
+          "confirm_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "Club": {
         "type": "object",
         "required": [
@@ -16144,6 +16732,7 @@
               "member_count",
               "vacancies",
               "review",
+              "own_revision",
               "state",
               "closed",
               "removed",
@@ -16207,6 +16796,9 @@
               },
               "module_name": {
                 "type": "string"
+              },
+              "own_revision": {
+                "type": "boolean"
               },
               "pending": {
                 "type": "boolean"
@@ -16281,6 +16873,7 @@
           "data": {
             "type": "object",
             "required": [
+              "exempt",
               "id",
               "name",
               "url",
@@ -16304,6 +16897,9 @@
               "checked_at": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "exempt": {
+                "type": "boolean"
               },
               "featured_rank": {
                 "type": [
@@ -17317,6 +17913,67 @@
           }
         }
       },
+      "Page_RoleEvent": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "actor",
+                "actor_id",
+                "subject",
+                "subject_id",
+                "action",
+                "created_at"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "actor": {
+                  "type": "string"
+                },
+                "actor_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "id": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "subject_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "version": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TeamMeta"
+          }
+        }
+      },
       "Page_Team": {
         "type": "object",
         "required": [
@@ -17343,6 +18000,7 @@
                 "member_count",
                 "vacancies",
                 "review",
+                "own_revision",
                 "state",
                 "closed",
                 "removed",
@@ -17406,6 +18064,9 @@
                 },
                 "module_name": {
                   "type": "string"
+                },
+                "own_revision": {
+                  "type": "boolean"
                 },
                 "pending": {
                   "type": "boolean"
@@ -17547,6 +18208,7 @@
             "items": {
               "type": "object",
               "required": [
+                "exempt",
                 "id",
                 "name",
                 "category",
@@ -17559,6 +18221,9 @@
               "properties": {
                 "category": {
                   "type": "string"
+                },
+                "exempt": {
+                  "type": "boolean"
                 },
                 "featured_rank": {
                   "type": [
@@ -17612,6 +18277,7 @@
             "items": {
               "type": "object",
               "required": [
+                "exempt",
                 "id",
                 "name",
                 "url",
@@ -17635,6 +18301,9 @@
                 "checked_at": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "exempt": {
+                  "type": "boolean"
                 },
                 "featured_rank": {
                   "type": [
@@ -17860,6 +18529,50 @@
                   "format": "date-time"
                 },
                 "url": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/TeamMeta"
+          }
+        }
+      },
+      "Page_UserRole": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nickname",
+                "role",
+                "status",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "nickname": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "status": {
                   "type": "string"
                 },
                 "version": {
@@ -18346,6 +19059,52 @@
           "car"
         ]
       },
+      "RoleEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "actor",
+          "actor_id",
+          "subject",
+          "subject_id",
+          "action",
+          "created_at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "subject_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "Room": {
         "type": "object",
         "required": [
@@ -18480,6 +19239,7 @@
           "member_count",
           "vacancies",
           "review",
+          "own_revision",
           "state",
           "closed",
           "removed",
@@ -18543,6 +19303,9 @@
           },
           "module_name": {
             "type": "string"
+          },
+          "own_revision": {
+            "type": "boolean"
           },
           "pending": {
             "type": "boolean"
@@ -18763,6 +19526,7 @@
       "ToolCard": {
         "type": "object",
         "required": [
+          "exempt",
           "id",
           "name",
           "category",
@@ -18775,6 +19539,9 @@
         "properties": {
           "category": {
             "type": "string"
+          },
+          "exempt": {
+            "type": "boolean"
           },
           "featured_rank": {
             "type": [
@@ -18844,6 +19611,7 @@
       "ToolDetail": {
         "type": "object",
         "required": [
+          "exempt",
           "id",
           "name",
           "url",
@@ -18867,6 +19635,9 @@
           "checked_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "exempt": {
+            "type": "boolean"
           },
           "featured_rank": {
             "type": [
@@ -19043,6 +19814,16 @@
           },
           "name": {
             "type": "string"
+          },
+          "publication": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ToolPublication"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "url": {
             "type": "string"
@@ -19255,6 +20036,35 @@
           }
         },
         "additionalProperties": false
+      },
+      "UserRole": {
+        "type": "object",
+        "required": [
+          "id",
+          "nickname",
+          "role",
+          "status",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "VersionResponse": {
         "type": "object",

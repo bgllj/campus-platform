@@ -136,7 +136,7 @@ pub(super) async fn list(
    SELECT f.id FROM case_files f WHERE f.id=o.id AND can_handle(f,$1)
      AND (f.assigned_to IS NULL OR f.assigned_to=$1 OR f.assigned_at<=now()-interval '30 days'
        OR NOT EXISTS(SELECT FROM users u WHERE u.id=f.assigned_to AND u.status='active'
-                     AND u.role='admin' AND can_handle(f,u.id))) LIMIT 1
+                     AND u.role IN ('admin','super_admin') AND can_handle(f,u.id))) LIMIT 1
  ) allowed
  ORDER BY o.overdue DESC,o.mine DESC,o.created_at,o.id OFFSET $2 LIMIT $3
 )

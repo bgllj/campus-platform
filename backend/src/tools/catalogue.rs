@@ -28,8 +28,8 @@ pub(super) async fn list_tools(
     {
         return Err(ValidationFailed);
     }
-    let rows=sqlx::query_as("SELECT t.id,t.name,t.category,m.name AS module_name,t.summary,t.tags,t.fee,t.requires_login,t.featured_rank
-        FROM tools t JOIN tool_modules m ON m.code=t.category WHERE t.listed AND m.enabled AND ($1::text IS NULL OR category=$1) AND (NOT $2 OR featured_rank IS NOT NULL)
+    let rows=sqlx::query_as("SELECT t.id,t.name,t.category,m.name AS module_name,t.checked_by=p.author_id AS exempt,t.summary,t.tags,t.fee,t.requires_login,t.featured_rank
+        FROM tools t JOIN tool_submissions p ON p.id=t.submission_id JOIN tool_modules m ON m.code=t.category WHERE t.listed AND m.enabled AND ($1::text IS NULL OR category=$1) AND (NOT $2 OR featured_rank IS NOT NULL)
         AND (strpos(lower(t.name),lower($3))>0 OR strpos(lower(summary),lower($3))>0
             OR EXISTS (SELECT FROM unnest(tags) tag WHERE strpos(lower(tag),lower($3))>0))
         ORDER BY featured_rank NULLS LAST,checked_at DESC,t.id OFFSET $4 LIMIT $5")
@@ -42,7 +42,7 @@ pub(super) async fn tool_detail(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Data<ToolDetail>>> {
     Ok(data(
-        sqlx::query_as("SELECT t.*,m.name AS module_name,m.enabled AS module_enabled FROM tools t JOIN tool_modules m ON m.code=t.category WHERE t.id=$1 AND t.listed AND m.enabled")
+        sqlx::query_as("SELECT t.*,t.checked_by=p.author_id AS exempt,m.name AS module_name,m.enabled AS module_enabled FROM tools t JOIN tool_submissions p ON p.id=t.submission_id JOIN tool_modules m ON m.code=t.category WHERE t.id=$1 AND t.listed AND m.enabled")
             .bind(id)
             .fetch_optional(&s.pool)
             .await?
@@ -76,10 +76,11 @@ pub(super) async fn managed_tools(
     h: HeaderMap,
     Query(pg): Query<Paging>,
 ) -> Result<Json<Page<ToolDetail>>> {
-    let uid = reviewer(&s, &h).await?;
+    let actor = authenticate(&s, &h, false).await?.actor;
+    let uid = actor.require_admin()?.id();
     let (offset, limit) = pg.bounds()?;
-    let rows=sqlx::query_as("SELECT t.*,m.name AS module_name,m.enabled AS module_enabled FROM tools t JOIN tool_submissions p ON p.id=t.submission_id JOIN tool_modules m ON m.code=t.category
-        WHERE p.author_id<>$1 ORDER BY t.listed DESC,t.featured_rank NULLS LAST,t.checked_at DESC,t.id OFFSET $2 LIMIT $3")
-        .bind(uid).bind(offset).bind(limit).fetch_all(&s.pool).await?;
+    let rows=sqlx::query_as("SELECT t.*,t.checked_by=p.author_id AS exempt,m.name AS module_name,m.enabled AS module_enabled FROM tools t JOIN tool_submissions p ON p.id=t.submission_id JOIN tool_modules m ON m.code=t.category
+        WHERE (p.author_id<>$1 OR ($4 AND t.listed)) ORDER BY t.listed DESC,t.featured_rank NULLS LAST,t.checked_at DESC,t.id OFFSET $2 LIMIT $3")
+        .bind(uid).bind(offset).bind(limit).bind(actor.is_super()).fetch_all(&s.pool).await?;
     Ok(pg.page(rows))
 }

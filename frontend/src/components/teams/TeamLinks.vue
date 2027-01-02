@@ -20,7 +20,7 @@ const account = useAccount()
       >{{ title }}</RouterLink
     >
     <RouterLink
-      v-if="account.profile?.role === 'admin'"
+      v-if="account.isAdmin"
       class="inline-flex min-h-11 items-center text-action"
       to="/admin/teams"
       >组队审核</RouterLink

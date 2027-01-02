@@ -6,7 +6,8 @@ import { ArrowLeft, Clock3, UsersRound } from '@lucide/vue'
 import { useResource, beijing } from '@/lib/club'
 import { useChat } from '@/lib/chat'
 import { useAccount, avatarPattern } from '@/lib/account'
-import { type Team, states, reviews } from '@/lib/teams'
+import FeedbackNote from '@/components/ui/FeedbackNote.vue'
+import { type Team, states, reviews, useTeamWrite } from '@/lib/teams'
 import { Button } from '@/components/ui/button'
 import StatePanel from '@/components/ui/StatePanel.vue'
 import AccountAvatar from '@/components/AccountAvatar.vue'
@@ -20,6 +21,21 @@ const id = String(route.params.id)
 const account = useAccount()
 const { data: t, error, load } = useResource<Team>(`/api/v1/teams/${id}`)
 const captain = computed(() => !!t.value && t.value.captain_public === account.profile?.id)
+const { save, busy, problem: failure, message } = useTeamWrite()
+async function exempt() {
+  const item = t.value
+  if (!item || busy.value || !confirm('只将当前版本转为免审发布，确认继续？')) return
+  const done = await save(`/api/v1/admin/recruitments/${item.id}/reviews`, {
+    action: 'exempt',
+    version: item.version,
+    revision: item.revision,
+    reason: '本人确认',
+  })
+  if (done) {
+    message.value = '已记录本次免审发布。'
+    await reload()
+  }
+}
 const refresh = ref(0)
 async function reload() {
   await load()
@@ -88,7 +104,7 @@ onUnmounted(() => {
             <span class="badge" :data-open="t.module_enabled && t.state === 'open'">{{
               !t.module_enabled ? '分类已停用' : t.ride && t.expired ? '已出发' : states[t.state]
             }}</span>
-            <span class="text-muted" v-if="t.member || t.review === 'pending'">{{
+            <span class="text-muted" v-if="t.member || t.review !== 'removed'">{{
               reviews[t.review]
             }}</span>
           </div>
@@ -129,6 +145,14 @@ onUnmounted(() => {
           <p v-if="t.ride" class="text-sm text-muted">
             请在群内核对集合点和车辆信息。平台未核验在校身份及驾驶资质，请勿预付费用。
           </p>
+          <Button
+            v-if="account.isSuper && t.own_revision && !t.removed && t.review === 'pending'"
+            :disabled="busy"
+            variant="outline"
+            @click="exempt"
+            >确认本版免审发布</Button
+          >
+          <FeedbackNote :problem="failure" :message="message" />
           <p v-if="t.removed" class="text-destructive">下架原因 · {{ t.removal_reason }}</p>
           <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
             <span>第 {{ t.revision }} 版 · {{ beijing(t.updated_at) }} 更新</span>

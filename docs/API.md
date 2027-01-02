@@ -2,15 +2,15 @@
 
 同源 /api/v1，UTF-8 JSON，字段 snake_case。下表是业务目标清单，实际交付以 [进度](PROGRESS.md) 为准。使用 utoipa 从路由注解与 DTO 生成 OpenAPI，CI 对参数、权限、成功和错误响应做差异检查。实时事件另见 [WS 协议](WEBSOCKET.md)。
 
-## 0.13.0 系统接口
+## 0.14.0 系统接口
 
-当前契约共 77 条路径和 88 个操作。招募与工具检索均拒绝含空字符的关键词，返回 422。
+当前契约共 83 条路径和 96 个操作。招募与工具检索均拒绝含空字符的关键词，返回 422。
 
 以下四条接口均可匿名 GET，无请求体、路径参数或必填查询参数。响应头包含服务端新生成的 UUID v4 `X-Request-ID` 和 `Cache-Control: no-store`。未知路径返回 404 NOT_FOUND，已知路径不支持的方法返回 405 METHOD_NOT_ALLOWED 并保留 Allow。
 
 | 路径 | 成功响应与依赖 |
 |---|---|
-| /api/v1/version | 200，`{"data":{"version":"0.13.0"}}`，版本取自 Cargo.toml。 |
+| /api/v1/version | 200，`{"data":{"version":"0.14.0"}}`，版本取自 Cargo.toml。 |
 | /api/v1/health/live | 200，`{"data":{"status":"ok"}}`，只检查服务能否接收请求。 |
 | /api/v1/health/ready | 200 时与 live 同体。2 秒内无法取得连接、执行查询或验证迁移、30 张应用表和两个视图则返回 503。 |
 | /api/v1/openapi.json | 200，直接返回 OpenAPI 3.1 文档，供工具读取。 |
@@ -26,6 +26,22 @@
 ```powershell
 cargo run --locked --manifest-path backend/Cargo.toml -- openapi > docs/openapi.json
 ```
+
+## 角色、任免和本人发布
+
+以下接口以 /api/v1 为前缀。GET /me 的 role 为 member、admin 或 super_admin。只有 super_admin 可使用以下三个接口。写操作需同源 Origin、会话和 X-CSRF-Token。
+
+| 方法与路径 | 约束和返回 |
+|---|---|
+| GET /admin/users | q 可缺省，最多 64 字，匹配昵称片段或完整公开 UUID。按 page、page_size 分页。返回 id、nickname、status、role、version |
+| PUT /admin/users/{id}/role | 提交 role 和目标 version。原角色或新角色是 super_admin 时 confirm_id 必须等于路径 UUID。成功返回目标 UUID，撤销目标的全部会话 |
+| GET /admin/role-events | 按 page、page_size 分页，最新在前。返回 id、actor、actor_id、subject、subject_id、action、version 和 created_at。历史首次指定记录可无版本 |
+
+未登录或已撤权返回 401，越权或本人变更返回 403，目标不存在返回 404，重复角色、版本过期或争锁返回 409，角色或确认编号无效返回 422。冲突后须重新读取，禁止自动重放。
+
+- 超级管理员新建或修订退回的工具投稿必须附 publication，其他账号不得附带。投稿名和核验原址须匹配，verified 为 true。新建携带 Idempotency-Key。成功返回投稿编号，在本人投稿中获取 tool_id。列表与详情的 exempt 表示当前版本由原作者免审核验，跳转仍校验版本和上架状态。
+- 本人旧待审工具在 POST /admin/tool-submissions/{id}/reviews 提交 action=exempt、version、reason 和完整 publication。本人待审招募在 POST /admin/recruitments/{id}/reviews 提交 action=exempt、version、revision 和 reason。两者只转换单项当前版本。已下架、他人内容或旧修订不能借此发布。
+- 招募响应 own_revision 表示当前用户同时是创建者、编辑者和队长。新建和重要编辑由后端判断授权。review 或投稿 state 的 exempt 与 approved 分开显示。普通审核必须由独立管理员执行。
 
 ## 已实现的账号接口
 
@@ -108,7 +124,7 @@ GET /teams?category=carpool 可组合 origin、destination、day（北京时间 
 | PUT、DELETE /comments/{id}/like | 幂等点赞与取消。 |
 | GET /notifications，PUT /notifications/{id}/read | 本人站内通知及已读。before 使用上一批末条通知 UUID，每批至多 12 条。重复标记安全。 |
 | POST /reports、GET /me/reports | team_id、revision、可选 comment_id 和 explanation。限制同人对同一版本同一目标的未结举报。本人查询仅返回进度和处置摘要。 |
-| GET /admin/recruitments，POST /admin/recruitments/{id}/reviews | 独立管理员查看，待审优先。version、revision、action 为 approve 或 remove，reason 为 1–300 字。 |
+| GET /admin/recruitments，POST /admin/recruitments/{id}/reviews | 独立管理员查看，待审优先。version、revision、普通审核 action 为 approve 或 remove，reason 为 1–300 字。 |
 | GET /admin/reports，POST /admin/reports/{id}/resolution | 原编号进入阶段 9 统一队列。结案前需要领取，具体约束见下文。 |
 
 名册为最多 100 人的数组。队长查看待审批申请按最早提交优先。时间字段用 RFC 3339。申请与招募管理使用各自 version，审核时再比对 revision。正文触发安全规则返回 422 UNSAFE_CONTENT。普通用户不能通过审核路由读取受限内容。
@@ -141,7 +157,7 @@ GET /teams?category=carpool 可组合 origin、destination、day（北京时间 
 | GET /tools | 仅启用模块中的上架项。category 使用 GET /tool-modules 返回的 code。卡片和详情含 module_name，详情另含 module_enabled。q 最长 64 字，按名称、用途、标签做不区分大小写的字面子串查询。featured=true 只看推荐。按推荐位、核验时间倒序、编号排列。 |
 | GET /tools/{id}、GET /tools/{id}/visit?version=N | 详情含当前版本、核验日期、指南和网址。外跳要求版本仍匹配，返回 303 和核验原址。隐藏项或过时跳转返回 404，不提供 Location。 |
 | POST /tool-submissions、GET /me/tool-submissions、PUT /me/tool-submissions/{id} | name、url、experience。本人查看进度。只允许退回后携带当前 version 修订重提。 |
-| GET /admin/tool-submissions、POST /admin/tool-submissions/{id}/reviews | 待审及查重。提交 version、reason 与 action，取 return 或 approve。仅批准须附 publication，原址须与本轮投稿一致。 |
+| GET /admin/tool-submissions、POST /admin/tool-submissions/{id}/reviews | 待审及查重。提交 version、reason 与 action，普通审核取 return 或 approve。批准与免审须附 publication，原址须与本轮投稿一致。 |
 | GET /admin/tools、PUT /admin/tools/{id} | 管理可经办的条目。提交 version、reason，action=save 须带 publication，更新或恢复上架。action=unlist 下架并释放推荐位。 |
 | POST /tools/{id}/feedback、GET /me/tool-feedback | 提交所见 version 和 problem，最多 300 字。本人列表返回编号、名称、时间和结果。 |
 | GET /admin/tool-feedback、POST /admin/tool-feedback/{id}/resolution | 比对反馈时和当前地址。传当前条目 version 和 outcome（1–300 字）。action=resolve 结案，unlist 仅在反馈与条目版本一致时下架并结案。 |

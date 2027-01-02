@@ -196,6 +196,7 @@ pub(super) struct Team {
     pub member_count: i32,
     pub vacancies: i32,
     pub review: String,
+    pub own_revision: bool,
     pub state: String,
     pub closed: bool,
     pub removed: bool,

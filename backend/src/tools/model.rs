@@ -111,6 +111,8 @@ pub(super) struct ToolProposal {
     pub url: String,
     pub experience: String,
     pub version: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publication: Option<ToolPublication>,
 }
 impl ToolProposal {
     pub fn validate(&self) -> Result<(String, String)> {
@@ -119,7 +121,7 @@ impl ToolProposal {
         address(self.url.trim())
     }
 }
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ToolPublication {
     pub name: String,
@@ -186,6 +188,7 @@ pub(super) struct ToolSubmission {
 }
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub(super) struct ToolCard {
+    exempt: bool,
     id: Uuid,
     name: String,
     category: String,
@@ -198,6 +201,7 @@ pub(super) struct ToolCard {
 }
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub(super) struct ToolDetail {
+    exempt: bool,
     id: Uuid,
     name: String,
     url: String,

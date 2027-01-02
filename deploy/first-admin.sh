@@ -8,7 +8,7 @@ LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE;
 DO \$\$
 DECLARE chosen bigint;
 BEGIN
-  IF EXISTS (SELECT FROM users WHERE role='admin') THEN RAISE EXCEPTION '管理员已存在'; END IF;
+  IF EXISTS (SELECT FROM users WHERE role IN ('admin','super_admin')) THEN RAISE EXCEPTION '管理员已存在'; END IF;
   UPDATE users SET role='admin',version=version+1,updated_at=now()
     WHERE public_id='$uid' AND status='active' AND role='member' RETURNING id INTO STRICT chosen;
   DELETE FROM sessions WHERE user_id=chosen;

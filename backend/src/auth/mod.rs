@@ -239,6 +239,7 @@ pub(crate) fn routes(pool: PgPool, settings: Settings) -> Router {
         .route("/api/v1/auth/logout", post(sessions::logout))
         .route("/api/v1/me", get(sessions::me).patch(sessions::edit))
         .route("/api/v1/avatars/{key}", get(avatar::image))
+        .merge(crate::roles::routes())
         .merge(crate::club::routes())
         .merge(crate::teams::routes())
         .merge(crate::chat::routes())
@@ -302,7 +303,7 @@ pub(crate) async fn writer(
     sqlx::query("SELECT 1 FROM sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp()
    AND last_seen_at>clock_timestamp()-interval '30 minutes' FOR SHARE")
    .bind(who.session).bind(id).fetch_optional(&mut *tx).await?.ok_or(ApiError::Unauthenticated)?;
-    if role != "admin" && who.actor.require_admin().is_ok() {
+    if role != who.actor.role_code() {
         return Err(ApiError::Forbidden);
     }
     Ok((tx, who.actor, name))

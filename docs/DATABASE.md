@@ -1,6 +1,6 @@
 # PostgreSQL 实体关系与状态
 
-## 0.13.0 迁移
+## 0.14.0 迁移
 
 SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 30 张应用表和 team_catalogue、case_overview 视图，无学籍数据。迁移 SQL 随二进制内嵌，服务启动时不自动执行。
 
@@ -17,6 +17,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | [0009](../backend/migrations/0009_carpool.up.sql) | 招募修订新增起点、终点、出行方式、人均预估费用及出发索引。普通修订四字段为空。 | [回退](../backend/migrations/0009_carpool.down.sql)检查历次修订，存在拼车即拒绝。 |
 | [0010](../backend/migrations/0010_team_modules.up.sql) | recruitment_revisions.category 外键引用 team_modules.code。四个内置代码，名称忽略大小写唯一，版本递增。 | [回退](../backend/migrations/0010_team_modules.down.sql)在有新增或修改分类时拒绝。 |
 | [0011](../backend/migrations/0011_tool_modules.up.sql) | tools.category 外键引用 tool_modules.code，保留三个初始代码、链接版本及上架状态。名称忽略大小写唯一。 | [回退](../backend/migrations/0011_tool_modules.down.sql)要求仍为三项初始配置，拒绝丢弃自定义设置。 |
+| [0012](../backend/migrations/0012_super_admin.up.sql) | 扩展角色、招募与工具状态及事件约束。保留全部原账号与稿件，不自动提权或收录。已有新角色或新状态时 down 由约束拒绝。 |
 
 ### 分类与拼车状态
 
@@ -69,7 +70,13 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 
 就绪检查要求已成功应用的版本和校验和逐项等于内嵌的正向迁移，且能解析 20 张应用表及组队视图。空库、少版本、多版本或校验和变化都会拒绝就绪。该检查无法发现任意手工 DDL 改动。回退按版本分别提交，0001 拒绝回退时 0002 可能已撤销，应重新运行 migrate 恢复索引。回退演练只用于隔离库，生产升级优先追加修正迁移。
 
-## V0.6 业务逻辑设计
+## 角色与事件
+
+任免沿用 users.version、sessions.revoked_at 和 audit_events。每次变更关联一位操作人和一位目标用户，版本取变更后的用户版本。首次指定标记 role.bootstrap，站内任免标记 role.旧角色.新角色（超级管理员缩写为 super）。禁止更新或删除审计。角色变化不改变成员关系或已有内容状态。
+
+招募免审关联当前 team_id 和 revision，写 review_events 及 team.exempt 审计。工具收录以投稿为唯一来源，免审写 tool_events.exempt 与 tool.exempt 审计，本人后续修改记 self_updated。核验人等于原作者表示当前工具版本免审。下架状态独立，版本、模块或唯一性冲突以及审计失败均回滚。
+
+## V0.7 业务逻辑设计
 
 下列业务实体按阶段落地。账号与审计使用 bigint，队伍和成员期间等使用 UUID，公开 ID 使用随机 UUID，与邮箱无关。时间均为 timestamptz。默认必填，? 表示可空。时间戳及版本字段以对应迁移为准。枚举加 CHECK，关联 ID 为外键，历史优先限制删除。下列为核心字段和约束。
 
@@ -77,7 +84,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 
 | 实体 | 数据及关系 | 约束和索引 |
 |---|---|---|
-| users | email_key、password_hash、verified_at、nickname、role、status、avatar_consent_at? | 数字 QQ 邮箱规范值唯一。member / admin，active / banned。注册验证成功才建用户。 |
+| users | email_key、password_hash、verified_at、nickname、role、status、avatar_consent_at? | 数字 QQ 邮箱规范值唯一。member / admin / super_admin，active / banned。注册验证成功才建用户。 |
 | verification_codes | email_key、purpose、code_mac、expires_at、attempts、consumed_at? | register / reset 隔离，每邮箱用途只一条未作废记录。按到期清理。 |
 | sessions、avatar_cache | 前者多对一用户，token_digest、expires_at、revoked_at?、last_seen_at。后者按用户唯一，opaque_key、expires_at、受限图像数据 | 摘要和图片键分别唯一。撤回同意清除缓存。 |
 | club_profile、activities | 协会资料、状态、官方渠道和版本。活动包含介绍、起止、地点、条件、报名模式与窗口、链接、题目、组队关键词、回顾、发布及锁定标记、版本。 | 开始早于结束。外链与表单互斥。已发布活动按开始时间索引。 |
@@ -92,7 +99,7 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | chat_messages | room_id、seq、membership_id、client_id、body、quote_seq?、sent_at、hidden_at? | (room_id,seq) 唯一支持双向游标，(membership_id,client_id) 唯一去重。引用限定同房间、较早且可见。按时间分批清理。 |
 | notifications | recipient_id、kind、team_id、read_at? | 由业务状态转换防重，按接收人、时间和编号索引。只含提示及资源编号。 |
 | tool_submissions、tools | 投稿作者、名称、原链、体验、轮次、审核状态。条目按投稿唯一，分类、用途、标签、指南、费用、登录、url_key、url、checked_at、checked_by、listed、featured_rank? | 发布条目规范网址唯一，推荐位非空唯一。下架清推荐位，换链经核验。 |
-| review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、下架和恢复记录。工具决定由 tool_events 单独记录。 |
+| review_events | team_id、revision、action、actor_id、reason | 关联具体招募修订，保留批准、免审、下架和恢复记录。工具决定由 tool_events 单独记录。 |
 | chat_reports | id、room_id、seq、reporter_id、kind、evidence、review_due_at、resolved_at?、outcome? | 逐条举报，证据是独立密文，按复核及销毁期限建索引。 |
 | reports、case_files | 类型、原目标、举报人、被举报人、受理人、版本、处理结果 | 未结队列与本人查询索引。同一人对同一账号只保留一份未结举报。 |
 | sanctions、audit_events | 账号处罚类型、对象、原因、起止、撤销时间。审计关联操作者、动作、对象、案件?、原因码、版本、request_id | 按用户和生效期检索。封禁与 users 状态同事务更新。审计仅追加，不保存正文。 |
@@ -105,12 +112,12 @@ SQLx 用 `_sqlx_migrations` 记录版本、执行结果和校验和。当前共 
 | 对象 | 转换 | 前置、结果与异常 |
 |---|---|---|
 | 队伍 | active → dissolved，终态 | 队长确认或授权违规处置。归档招募、评论和群，终结未决申请、成员期间，撤订阅并通知。 |
-| 招募审核 | 发布或重要编辑 → pending → approved / removed | pending 即公开，受独立关闭、下架等限制。下架修订保持隐藏直至管理员批准恢复，禁止编辑绕过。过时修订决定返回 409。 |
+| 招募审核 | 发布或重要编辑 → pending → approved / exempt / removed | pending 即公开，受独立关闭、下架等限制。下架修订保持隐藏直至管理员批准恢复，禁止编辑绕过。过时修订决定返回 409。 |
 | 招募读状态 | 解散 → 下架 → 队长封禁暂停 → 主动关闭 → 截止 → 满员 → 招募中，首个命中生效 | 仅最后一种可申请和出现在首页列表。前三者对外隐藏，下架和暂停期间当前成员仍可查看本队详情，关闭、截止、满员仍可讨论。重新开放或延期重新校验。 |
 | 申请 | pending → approved / rejected / withdrawn / expired / cancelled | 队长决定、本人撤回、时间到期或关闭等取消。终态不得重复处理。满员不批准也不清空队列。结果和失效原因写通知。 |
 | 成员 | 无 → active → left / removed / dissolved | 仅创建队伍和批准申请产生。离开后释放位置，历史不删除。再次入队新建期间。转让须为另一活跃、未封禁成员，原队长转普通成员后方可退出。 |
 | 工具反馈 | 待处理 → 已结案 | 处理结果、经办人和时间同时写入。不可重复结案，旧版本反馈不得下架当前条目。 |
-| 工具 | pending → returned → pending 或 pending → approved | 通过与收录原子提交，listed ↔ unlisted 由管理员核验，失效反馈不自动下架。 |
+| 工具 | pending → returned → pending 或 pending → approved / exempt | 通过与收录原子提交，listed ↔ unlisted 由管理员核验，失效反馈不自动下架。 |
 | 评论与案件 | visible → deleted / hidden。待领取 → 经办 → 结案，经办可交回 | 删除取消置顶，违规内容隐藏。结案须理由、处理者和时间。敏感证据访问另记审计。 |
 
 ## 并发与时间

@@ -78,7 +78,7 @@ function refresh() {
       v-else-if="!rows.length"
       kind="empty"
       title="当前没有可处理的记录"
-      description="自己提交的内容由其他管理员审核。"
+      description="自己的待审内容请前往「我的投稿」查看。"
     />
     <SwipeDeck v-else :label="tabs[tab]" :key="tab + page">
       <div class="records grid gap-4">
@@ -116,7 +116,7 @@ function refresh() {
             </template>
             <p v-else class="mt-3">
               {{ item.module_name }} · {{ !item.module_enabled ? '模块已停用 · ' : '' }}
-              {{ item.listed ? '已上架' : '已下架'
+              {{ item.exempt ? '免审发布' : '审核收录' }} · {{ item.listed ? '已上架' : '已下架'
               }}{{ item.featured_rank ? ' · 首页第 ' + item.featured_rank + ' 位' : '' }} ·
               {{ item.fee }}
             </p>

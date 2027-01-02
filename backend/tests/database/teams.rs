@@ -654,3 +654,74 @@ async fn built_in_modules_keep_their_form_and_validate_settings(pool: PgPool) ->
     assert_eq!(c.get("/teams").await?, json!([]));
     Ok(())
 }
+
+#[sqlx::test]
+async fn super_recruitment_exemption_is_own_revision_only(pool: PgPool) -> TestResult {
+    let [member, _, root, admin] = setup(&pool).await?;
+    let prior = root.create("/teams", draft()).await?;
+    let other = member.create("/teams", draft()).await?;
+    sqlx::query("UPDATE users SET role='super_admin' WHERE nickname='同学3'")
+        .execute(&pool)
+        .await?;
+    let decide = |id: &str| format!("/admin/recruitments/{id}/reviews");
+    let confirm = json!({"action":"exempt","version":1,"revision":1,"reason":"本人确认"});
+    assert_eq!(
+        root.get(&format!("/teams/{prior}")).await?["review"],
+        "pending"
+    );
+    assert_eq!(
+        root.send("POST", &decide(&other), confirm.clone())
+            .await?
+            .status,
+        403
+    );
+    assert_eq!(
+        admin
+            .send("POST", &decide(&prior), confirm.clone())
+            .await?
+            .status,
+        403
+    );
+    root.ok("POST", &decide(&prior), confirm.clone()).await?;
+    assert_eq!(
+        root.send("POST", &decide(&prior), confirm).await?.status,
+        409
+    );
+    let id = root.create("/teams", draft()).await?;
+    let url = format!("/teams/{id}");
+    let t = root.get(&url).await?;
+    assert_eq!(t["review"], "exempt");
+    assert!(
+        !admin
+            .get("/admin/recruitments")
+            .await?
+            .to_string()
+            .contains(&id)
+    );
+    let mut v = draft();
+    v["version"] = t["version"].clone();
+    root.ok("PATCH", &url, v.clone()).await?;
+    let t = root.get(&url).await?;
+    assert_eq!(t["review"], "exempt");
+    assert_eq!(t["revision"], 2);
+    admin
+        .ok(
+            "POST",
+            &decide(&id),
+            json!({"action":"remove","version":t["version"],"revision":2,"reason":"内容需修订"}),
+        )
+        .await?;
+    v["version"] = root.get(&url).await?["version"].clone();
+    root.ok("PATCH", &url, v).await?;
+    assert_eq!(root.get(&url).await?["review"], "pending");
+    assert_eq!(member.send("GET", &url, Value::Null).await?.status, 404);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_events WHERE action='team.exempt'"
+        )
+        .fetch_one(&pool)
+        .await?,
+        3
+    );
+    Ok(())
+}

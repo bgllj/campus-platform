@@ -94,6 +94,12 @@ export const router = createRouter({
       meta: { title: '反馈与治理', member: true, admin: true },
     },
     {
+      path: '/admin/users',
+      name: 'user-roles',
+      component: () => import('./pages/RoleAdmin.vue'),
+      meta: { title: '用户与权限', member: true, admin: true, superOnly: true },
+    },
+    {
       path: '/admin/teams',
       name: 'team-review',
       component: () => import('./pages/TeamReview.vue'),

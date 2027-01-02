@@ -2,6 +2,7 @@ import { safeLink } from './club'
 import type { CatalogueModule } from './collection'
 export type ToolModule = CatalogueModule
 export type Card = {
+  exempt: boolean
   id: string
   name: string
   category: string
@@ -26,7 +27,7 @@ export type Proposal = {
   name: string
   url: string
   experience: string
-  state: 'pending' | 'returned' | 'approved'
+  state: 'pending' | 'returned' | 'approved' | 'exempt'
   reason: string | null
   version: number
   updated_at: string

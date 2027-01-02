@@ -93,7 +93,8 @@ onUnmounted(() => document.removeEventListener('visibilitychange', refresh))
           </section>
           <section class="sheet" data-slide="核验与反馈">
             <h2 class="flex items-center gap-2">
-              <BadgeCheck class="text-action size-5" aria-hidden="true" />核验信息
+              <BadgeCheck class="text-action size-5" aria-hidden="true" />核验信息 ·
+              {{ tool.exempt ? '免审发布' : '审核收录' }}
             </h2>
             <dl class="my-4 grid gap-2 text-sm">
               <div>

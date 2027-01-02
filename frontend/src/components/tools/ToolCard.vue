@@ -12,6 +12,7 @@ defineProps<{ item: Card; preview?: boolean }>()
         <div class="min-w-0 grow">
           <p class="flex items-center gap-2 text-[13px] text-muted">
             <span class="min-w-0 wrap-anywhere">{{ item.module_name }}</span>
+            <span v-if="item.exempt" class="shrink-0">免审发布</span>
             <span
               v-if="item.featured_rank && !preview"
               class="inline-flex items-center gap-1 text-action"

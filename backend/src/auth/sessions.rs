@@ -154,6 +154,7 @@ pub(crate) async fn authenticate(s: &Auth, headers: &HeaderMap, write: bool) -> 
          RETURNING s.id,s.user_id,u.role")
         .bind(fingerprint(&raw)).fetch_optional(&s.pool).await?.ok_or(ApiError::Unauthenticated)?;
     let role = match role.as_str() {
+        "super_admin" => Role::SuperAdmin,
         "admin" => Role::Admin,
         "member" => Role::Member,
         _ => return Err(ApiError::Forbidden),

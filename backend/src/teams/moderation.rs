@@ -1,5 +1,36 @@
 use super::*;
 
+// This never clears a moderation removal or approves another author's work.
+pub(super) async fn exempt(
+    tx: &mut Tx,
+    id: Uuid,
+    revision: i32,
+    uid: i64,
+    r: RequestId,
+) -> Result<()> {
+    let result = sqlx::query(
+        "UPDATE recruitment_revisions v SET review='exempt'
+        FROM recruitments r JOIN teams t ON t.id=r.team_id
+        WHERE v.team_id=r.team_id AND v.team_id=$1 AND v.revision=$2 AND r.current_revision=$2
+        AND v.review='pending' AND v.editor_id=$3 AND r.creator_id=$3 AND t.captain_id=$3
+        AND t.dissolved_at IS NULL AND r.removed_at IS NULL",
+    )
+    .bind(id)
+    .bind(revision)
+    .bind(uid)
+    .execute(&mut **tx)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Err(Conflict);
+    }
+    sqlx::query("INSERT INTO review_events(team_id,revision,actor_id,action,reason) VALUES($1,$2,$3,'exempt','负责人本人发布')")
+        .bind(id).bind(revision).bind(uid).execute(&mut **tx).await?;
+    sqlx::query("INSERT INTO audit_events(request_id,actor_id,resource_type,resource_id,resource_version,action,reason_code)
+        SELECT $1,$2,'team',audit_id,$3,'team.exempt','SELF_PUBLICATION' FROM teams WHERE id=$4")
+        .bind(r.0).bind(uid).bind(i64::from(revision)).bind(id).execute(&mut **tx).await?;
+    Ok(())
+}
+
 fn independent(t: &Team, uid: i64) -> Result<()> {
     if t.member || [t.editor_id, t.creator_id, t.captain_id].contains(&uid) {
         return Err(Forbidden);
@@ -19,7 +50,7 @@ pub(super) async fn queue(
         .require_admin()?
         .id();
     let (offset, limit) = pg.bounds()?;
-    let rows=sqlx::query_as(select_sql!("WHERE c.state<>'dissolved' AND $1 NOT IN (c.captain_id,c.editor_id,c.creator_id)
+    let rows=sqlx::query_as(select_sql!("WHERE c.state<>'dissolved' AND c.review<>'exempt' AND $1 NOT IN (c.captain_id,c.editor_id,c.creator_id)
  AND NOT EXISTS (SELECT FROM team_memberships m WHERE m.team_id=c.id AND m.user_id=$1 AND m.ended_at IS NULL)
  ORDER BY (c.review='pending') DESC,c.updated_at DESC,c.id OFFSET $2 LIMIT $3"))
  .bind(uid).bind(offset).bind(limit).fetch_all(&s.pool).await?;
@@ -83,6 +114,21 @@ pub(super) async fn review(
     t.version(v.version)?;
     if t.revision != v.revision {
         return Err(StaleVersion);
+    }
+    if v.action == "exempt" {
+        a.require_super()?;
+        if !t.own_revision || t.removed {
+            return Err(Forbidden);
+        }
+        crate::governance::may_post(&mut tx, uid).await?;
+        exempt(&mut tx, id, t.revision, uid, r).await?;
+        bump(&mut tx, id).await?;
+        tx.commit().await?;
+        s.hub.team(id);
+        return Ok(data(id));
+    }
+    if t.review == "exempt" && v.action == "approve" {
+        return Err(Conflict);
     }
     if !matches!(v.action.as_str(), "approve" | "remove") {
         return Err(ValidationFailed);

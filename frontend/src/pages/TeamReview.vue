@@ -41,7 +41,7 @@ async function review(item: Team, action: 'approve' | 'remove') {
     <TeamLinks />
     <h1 class="mt-5 mb-3">组队审核</h1>
     <p class="text-muted">
-      待审核的招募优先显示。与本人有关的内容由其他管理员处理。请勿在理由中填写个人信息。
+      待审核的招募优先显示。请回避本人内容。超级管理员可在本人招募详情逐条确认免审。请勿在理由中填写个人信息。
     </p>
     <div class="my-5 flex flex-wrap gap-2">
       <Button as-child variant="outline"

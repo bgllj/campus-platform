@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { ApiFailure, explain, readData } from './api'
 
 export type Account = {
@@ -8,7 +8,7 @@ export type Account = {
   avatar_path: string | null
   avatar_consent: boolean
   email_verified: true
-  role: 'member' | 'admin'
+  role: 'member' | 'admin' | 'super_admin'
   csrf_token: string
 }
 
@@ -21,7 +21,7 @@ export function parseAccount(input: unknown): Account {
     typeof v.nickname !== 'string' ||
     v.email_verified !== true ||
     typeof v.avatar_consent !== 'boolean' ||
-    (v.role !== 'member' && v.role !== 'admin') ||
+    (v.role !== 'member' && v.role !== 'admin' && v.role !== 'super_admin') ||
     typeof v.csrf_token !== 'string' ||
     !/^[a-f\d]{64}$/.test(v.csrf_token)
   ) {
@@ -63,6 +63,7 @@ const destinations = new Set([
   '/me/applications',
   '/me/reports',
   '/admin/teams',
+  '/admin/users',
   '/admin/reports',
   '/tools',
   '/tools/new',
@@ -145,5 +146,18 @@ export const useAccount = defineStore('account', () => {
     channel.postMessage('refresh')
     channel.close()
   }
-  return { profile, state, errorMessage, note, restore, save, clear, announceChange }
+  const isSuper = computed(() => profile.value?.role === 'super_admin')
+  const isAdmin = computed(() => isSuper.value || profile.value?.role === 'admin')
+  return {
+    profile,
+    isAdmin,
+    isSuper,
+    state,
+    errorMessage,
+    note,
+    restore,
+    save,
+    clear,
+    announceChange,
+  }
 })

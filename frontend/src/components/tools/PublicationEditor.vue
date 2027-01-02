@@ -13,10 +13,12 @@ import {
 } from '@/lib/tools'
 import { Button } from '@/components/ui/button'
 import FeedbackNote from '@/components/ui/FeedbackNote.vue'
-const props = defineProps<{ item: Proposal | Tool }>()
+const props = defineProps<{ item?: Proposal | Tool; direct?: boolean }>()
 const emit = defineEmits<{ done: [message: string] }>()
 const item = props.item
-const current = 'listed' in item ? item : null
+const current = item && 'listed' in item ? item : null
+const oldPending = props.direct && item && 'state' in item && item.state === 'pending'
+const experience = ref(item && 'experience' in item ? item.experience : '')
 const reason = ref(''),
   tags = ref(current?.tags.join('，') ?? ''),
   positive = ref(true)
@@ -27,8 +29,8 @@ const {
   load: reloadModules,
 } = useResource<ToolModule[]>('/api/v1/tool-modules')
 const publication = reactive({
-  name: item.name,
-  url: item.url,
+  name: item?.name ?? '',
+  url: item?.url ?? '',
   category: current?.category ?? '',
   summary: current?.summary ?? '',
   scenario: current?.scenario ?? '',
@@ -53,11 +55,17 @@ watch(
   () => (publication.verified = false),
 )
 const label = computed(() =>
-  current ? (current.listed ? '核验并保存' : '核验并重新上架') : '审核通过并收录',
+  props.direct
+    ? '核验并免审发布'
+    : current
+      ? current.listed
+        ? '核验并保存'
+        : '核验并重新上架'
+      : '审核通过并收录',
 )
 const negative = current ? '确认下架' : '退回投稿'
 async function submit() {
-  if (!reason.value.trim()) {
+  if (!props.direct && !reason.value.trim()) {
     problem.value = '请填写处理理由。'
     return
   }
@@ -84,7 +92,35 @@ async function submit() {
       problem.value = '请先核对链接和使用条件。'
       return
     }
-  } else if (current && !window.confirm('确认下架“' + item.name + '”并清空推荐位？')) return
+  } else if (current && !window.confirm('确认下架“' + current.name + '”并清空推荐位？')) return
+  if (props.direct) {
+    if (!experience.value.trim()) {
+      problem.value = '请填写使用体验。'
+      return
+    }
+    if (!window.confirm('确认已实际核验原站并免审发布这款工具？本次操作会记录审计。')) return
+    const info = { ...publication, tags: values }
+    const draft = {
+      name: publication.name,
+      url: publication.url,
+      experience: experience.value.trim(),
+      publication: info,
+      version: item?.version,
+    }
+    const result = item
+      ? oldPending
+        ? await save(`/api/v1/admin/tool-submissions/${item.id}/reviews`, {
+            action: 'exempt',
+            reason: '本人已核验',
+            version: item.version,
+            publication: info,
+          })
+        : await save(`/api/v1/me/tool-submissions/${item.id}`, draft, 'PUT')
+      : await save('/api/v1/tool-submissions', draft, 'POST', true)
+    if (result) emit('done', '工具已免审发布。')
+    return
+  }
+  if (!item) return
   const body = {
     version: item.version,
     action: positive.value ? (current ? 'save' : 'approve') : current ? 'unlist' : 'return',
@@ -117,7 +153,10 @@ function choose(action: boolean) {
     @submit.prevent="submit"
     @input="problem = ''"
   >
-    <div v-if="!current || current.listed" class="flex gap-2">
+    <p v-if="direct" class="rounded-xl bg-paper p-4 text-sm text-muted">
+      超级管理员本人发布 · 不进入审核队列。请核对原站信息，确认后立即公开。
+    </p>
+    <div v-else-if="!current || current.listed" class="flex gap-2">
       <Button
         type="button"
         size="sm"
@@ -136,7 +175,7 @@ function choose(action: boolean) {
       >
     </div>
     <template v-if="positive">
-      <label v-if="current" class="editor-field"
+      <label v-if="current || (direct && !oldPending)" class="editor-field"
         >工具原址<input
           required
           type="url"
@@ -197,6 +236,15 @@ function choose(action: boolean) {
         <span v-else-if="chosenModule?.description">{{ chosenModule.description }}</span>
         <button type="button" class="min-h-11 text-action" @click="reloadModules">刷新分类</button>
       </div>
+      <label v-if="direct && !oldPending" class="editor-field"
+        >使用体验<textarea
+          v-model="experience"
+          required
+          maxlength="500"
+          rows="2"
+          class="editor-control"
+        />
+      </label>
       <label class="editor-field"
         >一句话用途<input
           required
@@ -260,7 +308,7 @@ function choose(action: boolean) {
         />已实际打开原站，核对地址、用途、费用和登录要求</label
       >
     </template>
-    <label class="editor-field"
+    <label v-if="!direct" class="editor-field"
       >处理理由<input
         required
         v-model="reason"

@@ -116,7 +116,7 @@ async fn locked(tx: &mut Tx, id: Uuid, a: Admin, version: i64) -> Result<File> {
         .await?;
     let file:File=sqlx::query_as("SELECT f.*,coalesce(v.current_target,false) AS current,coalesce(v.due_at<=clock_timestamp(),false) AS overdue,
  (f.assigned_to IS NULL OR f.assigned_at<=now()-interval '30 days'
- OR NOT EXISTS(SELECT FROM users u WHERE u.id=f.assigned_to AND u.status='active' AND u.role='admin' AND can_handle(f,u.id))) AS available
+ OR NOT EXISTS(SELECT FROM users u WHERE u.id=f.assigned_to AND u.status='active' AND u.role IN ('admin','super_admin') AND can_handle(f,u.id))) AS available
  FROM case_files f JOIN case_overview v ON v.id=f.id WHERE f.id=$1 AND can_handle(f,$2)")
  .bind(id).bind(a.id()).fetch_optional(&mut **tx).await?.ok_or(Forbidden)?;
     if file.version != version {

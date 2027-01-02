@@ -69,6 +69,11 @@ async function act(action: 'save' | 'logout') {
   <div class="wrap page-section profile-layout">
     <div>
       <h1>个人资料</h1>
+      <details class="mt-3 text-sm text-muted">
+        <summary class="cursor-pointer text-action">查看我的账号编号</summary>
+        <code class="block mt-2 wrap-anywhere select-all">{{ account.profile?.id }}</code>
+        <p class="mt-1">用于核对管理员任命。请勿发送密码或验证码。</p>
+      </details>
       <p class="mt-3 text-muted">管理你的昵称与头像授权。</p>
       <div class="mt-4 flex flex-wrap gap-3 text-action">
         <RouterLink to="/me/teams" class="inline-flex min-h-11 items-center">我的队伍</RouterLink>
@@ -83,22 +88,25 @@ async function act(action: 'save' | 'logout') {
         >
         <RouterLink to="/me/reports" class="inline-flex min-h-11 items-center">我的举报</RouterLink>
       </div>
-      <Button v-if="account.profile?.role === 'admin'" as-child class="mt-5 mr-2"
+      <Button v-if="account.isSuper" class="mt-5 mr-2" as-child
+        ><RouterLink to="/admin/users">用户与权限</RouterLink></Button
+      >
+      <Button v-if="account.isAdmin" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/reports">反馈与治理</RouterLink></Button
       >
-      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+      <Button v-if="account.isAdmin" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/tools">工具管理</RouterLink></Button
       >
-      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+      <Button v-if="account.isAdmin" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/tool-modules">工具模块管理</RouterLink></Button
       >
-      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+      <Button v-if="account.isAdmin" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/team-modules">组队模块管理</RouterLink></Button
       >
-      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5 mr-2"
+      <Button v-if="account.isAdmin" variant="outline" as-child class="mt-5 mr-2"
         ><RouterLink to="/admin/teams">组队审核</RouterLink></Button
       >
-      <Button v-if="account.profile?.role === 'admin'" variant="outline" as-child class="mt-5"
+      <Button v-if="account.isAdmin" variant="outline" as-child class="mt-5"
         ><RouterLink to="/admin/club">协会管理</RouterLink></Button
       >
     </div>
@@ -112,6 +120,9 @@ async function act(action: 'save' | 'logout') {
         <AccountAvatar class="size-16" :src="consent ? account.profile?.avatar_path : null" />
         <div class="min-w-0">
           <strong class="text-xl wrap-anywhere">{{ account.profile?.nickname }}</strong>
+          <span v-if="account.isAdmin" class="ml-2 badge">{{
+            account.isSuper ? '超级管理员' : '管理员'
+          }}</span>
           <div class="mt-1 flex items-center gap-1 text-sm text-success">
             <BadgeCheck class="size-4" aria-hidden="true" />邮箱已验证
           </div>

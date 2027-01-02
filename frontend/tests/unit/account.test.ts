@@ -18,6 +18,7 @@ it('昵称阻止联系方式及全角数字混淆', () => {
 })
 it('登录回跳仅允许站内已知目标', () => {
   expect(returnPath('/dev')).toBe('/dev')
+  expect(returnPath('/admin/users')).toBe('/admin/users')
   for (const next of ['//example.org', 'https://example.org', '/login', null, ['/dev']])
     expect(returnPath(next)).toBe('/me')
 })
@@ -37,6 +38,7 @@ it('资料只保留白名单字段和不透明头像地址', () => {
   expect(
     parseAccount({ ...mock, avatar_path: 'https://example.org/?id=123456' }).avatar_path,
   ).toBeNull()
+  expect(parseAccount({ ...mock, role: 'super_admin' }).role).toBe('super_admin')
   expect(parseAccount(mock)).not.toHaveProperty('email')
   expect(() => parseAccount({ ...mock, role: 'unexpected' })).toThrow()
 })

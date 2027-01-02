@@ -17,7 +17,12 @@ export const states = {
   paused: '暂停招募',
   dissolved: '已解散',
 }
-export const reviews = { pending: '待审核', approved: '审核通过', removed: '已下架' }
+export const reviews = {
+  exempt: '免审发布',
+  pending: '待审核',
+  approved: '审核通过',
+  removed: '已下架',
+}
 export const decision = {
   pending: '待审批',
   approved: '已通过',
@@ -50,6 +55,7 @@ export type Team = Draft & {
   version: number
   revision: number
   state: keyof typeof states
+  own_revision: boolean
   review: keyof typeof reviews
   member: boolean
   pending: boolean

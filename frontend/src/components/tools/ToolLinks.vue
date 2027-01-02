@@ -13,7 +13,7 @@ onMounted(() => {
 <template>
   <div ref="links" class="tool-links">
     <RouterLink to="/tools">工具目录</RouterLink>
-    <template v-if="account.profile?.role === 'admin'">
+    <template v-if="account.isAdmin">
       <RouterLink to="/admin/tools">工具管理</RouterLink>
       <RouterLink to="/admin/tool-modules">工具模块管理</RouterLink>
     </template>

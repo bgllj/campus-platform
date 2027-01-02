@@ -95,6 +95,7 @@ async fn revision(tx: &mut Tx, id: Uuid, n: i32, uid: i64, v: &Recruitment) -> R
 #[utoipa::path(post,tag="teams",path="/api/v1/teams",params(("X-CSRF-Token"=String,Header),("Idempotency-Key"=Uuid,Header)),request_body=Recruitment,security(("session"=[])),responses((status=200,description="发布招募",body=Data<Uuid>))) ]
 pub(super) async fn publish(
     State(s): State<Auth>,
+    Extension(r): Extension<RequestId>,
     h: HeaderMap,
     Json(mut v): Json<Recruitment>,
 ) -> Saved {
@@ -128,6 +129,9 @@ pub(super) async fn publish(
         .execute(&mut *tx)
         .await?;
     revision(&mut tx, id, 1, uid, &v).await?;
+    if a.is_super() {
+        moderation::exempt(&mut tx, id, 1, uid, r).await?;
+    }
     tx.commit().await?;
     s.hub.notice(uid);
     Ok(data(id))
@@ -136,6 +140,7 @@ pub(super) async fn publish(
 #[utoipa::path(patch,tag="teams",path="/api/v1/teams/{id}",operation_id="edit_team",params(("id"=Uuid,Path),("X-CSRF-Token"=String,Header)),request_body=Recruitment,security(("session"=[])),responses((status=200,description="更新招募并重新后审",body=Data<Uuid>))) ]
 pub(super) async fn edit(
     State(s): State<Auth>,
+    Extension(r): Extension<RequestId>,
     h: HeaderMap,
     Path(id): Path<Uuid>,
     Json(mut v): Json<Recruitment>,
@@ -168,6 +173,9 @@ pub(super) async fn edit(
         .bind(v.capacity)
         .execute(&mut *tx)
         .await?;
+    if a.is_super() && t.creator_id == uid && !t.removed {
+        moderation::exempt(&mut tx, id, t.revision + 1, uid, r).await?;
+    }
     tx.commit().await?;
     s.hub.team(id);
     Ok(data(id))

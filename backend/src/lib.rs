@@ -11,6 +11,7 @@ mod evidence_store;
 mod governance;
 mod module_settings;
 pub use evidence_store::rotate_evidence;
+mod roles;
 mod teams;
 pub mod telemetry;
 mod tools;
@@ -94,6 +95,7 @@ impl utoipa::Modify for Metadata {
         // Cargo doesn't declare a distribution licence for this private application.
         document.info.license = None;
         document.merge(auth::AuthDoc::openapi());
+        document.merge(roles::RoleDoc::openapi());
         document.merge(club::ClubDoc::openapi());
         document.merge(teams::TeamsDoc::openapi());
         document.merge(chat::ChatDoc::openapi());
@@ -130,7 +132,11 @@ impl utoipa::Modify for Metadata {
             {
                 let teams = op.tags.as_ref().is_some_and(|tags| {
                     tags.iter().any(|v| {
-                        v.starts_with("teams") || v == "chat" || v == "tools" || v == "governance"
+                        v.starts_with("teams")
+                            || v == "chat"
+                            || v == "tools"
+                            || v == "governance"
+                            || v == "roles"
                     })
                 });
                 let mut error = |code: &str, description: &str| {

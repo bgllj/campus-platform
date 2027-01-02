@@ -14,6 +14,7 @@ const route = useRoute(),
   router = useRouter(),
   account = useAccount()
 const id = String(route.params.id || '')
+const mine = ref(!id)
 const draft = reactive<Draft>({
   title: '',
   category: 'project',
@@ -76,6 +77,7 @@ async function load() {
     draft.category = t.category
     draft.capacity = t.capacity
     count.value = t.member_count
+    mine.value = t.own_revision
     removed.value = t.removed
     loaded.value = true
   } catch (e) {
@@ -157,9 +159,11 @@ async function submit() {
         {{
           removed
             ? '当前已下架，修改后需要管理员复核才能恢复。'
-            : id
-              ? '保存后沿用原编号并重新进入审核，主动关闭的招募需手动重开。'
-              : '发布后立即公开并进入后审。你将成为队长，评论区和专属群聊房间同时创建。'
+            : account.isSuper && mine
+              ? '本人招募将免审发布，内容安全检查和举报处理仍然生效。'
+              : id
+                ? '保存后沿用原编号并重新进入审核，主动关闭的招募需手动重开。'
+                : '发布后立即公开并进入后审。你将成为队长，评论区和专属群聊房间同时创建。'
         }}
       </p>
       <template v-if="!preview">
